@@ -174,7 +174,7 @@ grouped convolution의 tensor shape은 다음과 같다.
 
 > [Xception: Deep Learning with Depthwise Separable Convolutions 논문(2016)](https://arxiv.org/abs/1610.02357)
 
-MobileNet과 같이 주로 mobile device를 위해 설계된 CNN에서 사용되는 **depthwise convolution**은, 하나의 입력 채널마다 별도의 필터를 적용하는 방법이다.
+MobileNet과 같이 주로 모바일 장치를 위해 설계된 CNN에서 사용되는 **depthwise convolution**은, 하나의 입력 채널마다 하나의 대응하는 필터 채널로 연산하는 방법이다.
 
 - $g=c_i=c_o$ 인, grouped convolution의 특수한 경우로 볼 수 있다.
 
@@ -199,29 +199,35 @@ tensor shape은 다음과 같다.
 
 ### 2.2.8 Dilated Convolution Layer
 
-![dilated conv](images/dilated_conv.gif)
+> [Multi-Scale Context Aggregation by Dilated Convolutions 논문(2015)](https://arxiv.org/abs/1511.07122)
 
-(생략)
+receptive field 확대를 위한 striding 및 downsampling는 매번 해상도 감소가 이어지게 된다. 
+
+**dilated convolution**은 해상도 손실이 없으며(semantic segmentation 등 해상도가 중요한 task) receptive field를 확장할 수 있는 방법이다.
+
+![dilated conv](images/dilated_conv.gif)
 
 ---
 
 ### 2.2.9 Transposed Convolution Layer
 
+**transposed convolution**은 upsampling을 위한 convolution이다. (출력의 해상도가 더 크다.)
+
 | no stride | stride = 2 |
 | :---: | :---: |
 | ![transposed 1](images/transposed_conv_1.gif) | ![transposed 2](images/transposed_conv_2.gif) |
-
-(생략)
 
 ---
 
 ## 2.3 Pooling Layer
 
-**downsampling**의 다른 대표적인 방법으로 **pooling**로, 별도의 파라미터(가중치)를 사용하지 않는다.
+**downsampling**의 다른 대표적인 방법으로 **pooling**로, 별도의 파라미터(가중치)가 필요하지 않다.
 
-> 채널마다 적용되는 **channel independent**한 연산으로, 대체로 stride를 kernel size와 동일하게 설정한다.
+> 채널마다 적용되는 **channel independent**한 연산이다.
 
 다음은 대표적인 두 가지 pooling 방법을 비교한 그림이다.
+
+- 대체로 stride = kernel size로 둔다.
 
 ![max vs average pooling](images/max_vs_average_pooling.png)
 
@@ -229,22 +235,33 @@ tensor shape은 다음과 같다.
 
 ## 2.4 Normalization Layer
 
+> [Group Normalization 논문(2018)](https://arxiv.org/abs/1803.08494)
+
+activation의 특정 차원 사이의 스케일 편차를 줄이기 위해 종종 **normalization**을 적용한다.
+
+- $\mu$ : mean, $\sigma$ : standard deviation
+
+
 $$ \hat{x_{i} } = \frac{1}{\sigma} (x_i - {\mu}_{i}) $$
 
-> $\mu$ : mean, $\sigma$ : standard deviation
+이에 더해, 주로 학습 가능한 파라미터 $\gamma$ (scale) 와 $\beta$ (shift)를 함께 학습하여, 정규화가 표현력에 미치는 영향을 보완한다.
 
-(생략)
+$$ y = \gamma_{i_c} \hat{x_{i}} + \beta_{i_c} $$
+
+![normalization](images/normalization_examples.png)
+
+> RMSNorm의 경우, shift 파라미터를 제거하고 scale 파라미터만을 사용하여 정규화를 수행한다. (연산 효율성 면에서 이득)
 
 ---
 
 ## 2.5 Activation Function
 
-| Sigmoid | ReLU | ReLU6 | Leaky ReLU | Swish |
-| :---: | :---: | :---: | :---: | :---: |
-| ![sigmoid](images/act_func_1.png) | ![relu](images/act_func_2.png) | ![relu6](images/act_func_3.png) | ![leaky relu](images/act_func_4.png) | ![swish](images/act_func_5.png) | ![hard swish](images/act_func_6.png) |
-| $y = 1/(1+e^{-x})$ | $y = \max(0, x)$ | $y = \min(\max(0, x), 6)$ | $y = \max(\alpha x, x)$ | $y = x \cdot \sigma(x)$ |
+신경망에서는 non-linearity(비선형성)을 추가하기 위해 다양한 activation function을 사용한다.
 
-(생략)
+| Sigmoid | ReLU | ReLU6 | Leaky ReLU | Swish | Hard Swish |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| ![sigmoid](images/act_func_1.png) | ![relu](images/act_func_2.png) | ![relu6](images/act_func_3.png) | ![leaky relu](images/act_func_4.png) | ![swish](images/act_func_5.png) | ![hard swish](images/act_func_6.png) |
+| $y = 1/(1+e^{-x})$ | $y = \max(0, x)$ | $y = \min(\max(0, x), 6)$ | $y = \max(\alpha x, x)$ | $y = x /(1+e^{-x})$ | $y= \begin{cases} 0, & x \le -3 \\ x, & x \ge 3 \\ x \cdot (x+3)/6, & \text{otherwise} \end{cases}$ |
 
 ---
 
@@ -252,22 +269,26 @@ $$ \hat{x_{i} } = \frac{1}{\sigma} (x_i - {\mu}_{i}) $$
 
 > [Attention is All You Need 논문(2017)](https://arxiv.org/abs/1706.03762)
 
-다음은 **transformer** 아키텍처 및 Multi-Head Attention 블록의 구조를 나타낸 도식이다. Query, Key, Value의 세 가지 텐서에 attention 연산을 수행하여 출력 텐서를 산출한다.
-
+> [Ebrahim Pichka, What are Query, Key, and Value in the Transformer Architecture and Why Are They Used?](https://towardsdatascience.com/what-are-query-key-and-value-in-the-transformer-architecture-and-why-are-they-used-acbe73f731f2/)
+>
 > QKV example(YouTube Search): `Q`: 검색 창의 텍스트 프롬프트, `K`: 동영상의 제목 및 설명, `V`: 실제 동영상
+>
+> ![QKV youtube example](images/qkv_youtube_search.png)
+
+다음은 **transformer** 아키텍처 및 Multi-Head Attention 블록의 구조를 나타낸 도식이다. Query, Key, Value의 세 가지 텐서에 attention 연산을 수행하여 출력 텐서를 산출한다.
 
 | Transformer | Multi-Head Attention |
 | :---: | :---: |
 | ![transformer](images/transformer.png) | ![attention basic](images/attention_1.png) |
 
-이때 **attention** 연산은 별도의 가중치를 필요로 하지 않는다.
+> $QK^\top$ matmul 및 softmax 연산에서는 별도의 가중치가 필요 없다.
 
 $$ \mathbf{Attention}(Q, K, V) = \text{softmax}(\frac{QK^T}{\sqrt{d_k}})V $$
 
-대체로 다양한 임베딩 차원 $d$ ( $d_{model}$ )에 안정적이기 위한 정규화를 수행하며, softmax를 거치면서 $N \times N$ 크기의 **attention map**을 획득할 수 있다. ( $N$ : sequence length )
+대체로 다양한 임베딩 차원 $d$ ( $d_{model}$ )에 안정적이기 위해 $1/\sqrt{d_k}$ 정규화를 수행하며, softmax를 거치면서 $N \times N$ 크기의 **attention map**을 획득할 수 있다. ( $N$ : sequence length )
 
 ![attention](images/attention_2.png)
 
-이처럼 $N \times N$ 계산 비용을 갖는 attention map은 메모리 병목 요인에 해당한다. (토큰 수 $N$ 이 증가할수록 quadratic하게 메모리 사용량이 증가)
+> $N \times N$ attention map는 메모리 병목으로 이어진다. (토큰 수 $N$ 이 증가할수록 quadratic하게 메모리 사용량이 증가)
 
 ---
