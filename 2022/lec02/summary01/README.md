@@ -258,10 +258,86 @@ $$ y = \gamma_{i_c} \hat{x_{i}} + \beta_{i_c} $$
 
 신경망에서는 non-linearity(비선형성)을 추가하기 위해 다양한 activation function을 사용한다.
 
-| Sigmoid | ReLU | ReLU6 | Leaky ReLU | Swish | Hard Swish |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| ![sigmoid](images/act_func_1.png) | ![relu](images/act_func_2.png) | ![relu6](images/act_func_3.png) | ![leaky relu](images/act_func_4.png) | ![swish](images/act_func_5.png) | ![hard swish](images/act_func_6.png) |
-| $y = 1/(1+e^{-x})$ | $y = \max(0, x)$ | $y = \min(\max(0, x), 6)$ | $y = \max(\alpha x, x)$ | $y = x /(1+e^{-x})$ | $y= \begin{cases} 0, & x \le -3 \\ x, & x \ge 3 \\ x \cdot (x+3)/6, & \text{otherwise} \end{cases}$ |
+<table>
+<tr>
+<th align="center">Sigmoid</th>
+<th align="center">ReLU</th>
+<th align="center">ReLU6</th>
+<th align="center">Leaky ReLU</th>
+<th align="center">Swish</th>
+<th align="center">Hard Swish</th>
+</tr>
+<tr>
+<td align="center">
+
+![sigmoid](images/act_func_1.png)
+
+</td>
+<td align="center">
+
+![relu](images/act_func_2.png)
+
+</td>
+<td align="center">
+
+![relu6](images/act_func_3.png)
+
+</td>
+<td align="center">
+
+![leaky relu](images/act_func_4.png)
+
+</td>
+<td align="center">
+
+![swish](images/act_func_5.png)
+
+</td>
+<td align="center">
+
+![hard swish](images/act_func_6.png)
+
+</td>
+</tr>
+<tr>
+<td align="center">
+
+$y = 1/(1+e^{-x})$
+
+</td>
+<td align="center">
+
+$y = \max(0, x)$
+
+</td>
+<td align="center">
+
+$y = \min(\max(0, x), 6)$
+
+</td>
+<td align="center">
+
+$y = \max(\alpha x, x)$
+
+</td>
+<td align="center">
+
+$y = x /(1+e^{-x})$
+
+</td>
+<td align="center">
+
+$y = x \cdot \min(\max(0, x+3), 6)/6$
+
+</td>
+</tr>
+</table>
+
+> **Hard Swish** 범위별 값
+>
+> ```math
+> y= \begin{cases} 0, & x < -3 \\ x, & x \ge 3 \\ x \cdot (x+3)/6, & > \text{otherwise} \end{cases}
+> ```
 
 ---
 
