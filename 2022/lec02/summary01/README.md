@@ -345,6 +345,8 @@ $y = x \cdot \min(\max(0, x+3), 6)/6$
 
 > [Attention is All You Need 논문(2017)](https://arxiv.org/abs/1706.03762)
 
+> [Stanford CS25: V1 I DeepMind's Perceiver and Perceiver IO: new data family architecture](https://youtu.be/wTZ3o36lXoQ)
+
 > [Ebrahim Pichka, What are Query, Key, and Value in the Transformer Architecture and Why Are They Used?](https://towardsdatascience.com/what-are-query-key-and-value-in-the-transformer-architecture-and-why-are-they-used-acbe73f731f2/)
 >
 > QKV example(YouTube Search): `Q`: 검색 창의 텍스트 프롬프트, `K`: 동영상의 제목 및 설명, `V`: 실제 동영상
@@ -357,14 +359,30 @@ $y = x \cdot \min(\max(0, x+3), 6)/6$
 | :---: | :---: |
 | ![transformer](images/transformer.png) | ![attention basic](images/attention_1.png) |
 
-> $QK^\top$ matmul 및 softmax 연산에서는 별도의 가중치가 필요 없다.
-
 $$ \mathbf{Attention}(Q, K, V) = \text{softmax}(\frac{QK^T}{\sqrt{d_k}})V $$
 
-대체로 다양한 임베딩 차원 $d$ ( $d_{model}$ )에 안정적이기 위해 $1/\sqrt{d_k}$ 정규화를 수행하며, softmax를 거치면서 $N \times N$ 크기의 **attention map**을 획득할 수 있다. ( $N$ : sequence length )
+softmax 이후 $N \times N$ 크기의 **attention map**을 획득한다. ( $N$ : sequence length ) 다만, $N \times N$ attention map는 메모리 병목으로 이어진다. (토큰 수 $N$ 에 따라 quadratic하게 메모리 사용량 증가)
 
 ![attention](images/attention_2.png)
 
-> $N \times N$ attention map는 메모리 병목으로 이어진다. (토큰 수 $N$ 이 증가할수록 quadratic하게 메모리 사용량이 증가)
+> **Note**: residual을 제외한 QKV 연산 흐름
+>
+> ![attention flow](images/attention_flow.png)
 
 ---
+
+## 2.7 Popular CNN Architectures
+
+> [Very Deep Convolutional Networks for Large-Scale Image Recognition 논문(2014)](https://arxiv.org/abs/1409.1556)
+
+> [Deep Residual Learning for Image Recognition 논문(2015)](https://arxiv.org/abs/1512.03385)
+
+> [MobileNetV2: Inverted Residuals and Linear Bottlenecks 논문(2018)](https://arxiv.org/abs/1801.04381)
+
+다음은 널리 사용되는 대표적인 CNN 아키텍처 구조도를 나타낸다.
+
+| Model | Architecture |
+| :---: | :---: |
+| **AlexNet**, **VGG-16** | ![AlexNet, VGG-16](images/AlexNet_VGG-16.png) |
+| **ResNet50** | ![ResNet50](images/ResNet50.png) |
+| **MobileNetV2** | ![MobileNetV2](images/MobileNetV2.png) |
