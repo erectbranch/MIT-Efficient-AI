@@ -18,7 +18,7 @@
 
 ## 5.1 Numeric Data Types
 
-대체로 bit-width를 사용하는 연산일수록, 에너지 소모량이 적어 효율적이다.
+작은 bit-width를 사용할수록 대체로 에너지 소모량 면에서 효율적이다.
 
 ![computation cost](images/computation_cost.png)
 
@@ -235,7 +235,7 @@ NaN (Not a Number)
 
 fraction와 exponent를 비교하면, 딥러닝에서는 exponent width가 더 중요하다.
 
-다음 예시를 보면, **half presicion**(16bit) 기준에서 exponent width를 최대한 사용하려는 의도를 엿볼 수 있다.
+다음 예시를 보면, **half precision**(16bit) 기준에서 exponent width를 최대한 사용하려는 의도를 엿볼 수 있다.
 
 | | Exponent<br/>(bits) | Fraction<br/>(bits) | Total<br/>(bits) |
 | --- | :---: | :---: | :---: |
@@ -260,8 +260,16 @@ fraction와 exponent를 비교하면, 딥러닝에서는 exponent width가 더 �
 | --- | :---: | 
 | ![INT4](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec05/summary01/images/int4_fp4_ex_1.png) | ![INT4](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec05/summary01/images/int4_fp4_range_ex_1.png) | 
 | ![FP4 (E1M2)](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec05/summary01/images/int4_fp4_ex_2.png) | ![INT4](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec05/summary01/images/int4_fp4_range_ex_2.png) | 
-| ![FP4 (E1M2)](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec05/summary01/images/int4_fp4_ex_3.png) | ![INT4](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec05/summary01/images/int4_fp4_range_ex_3.png) | 
-| ![FP4 (E1M2)](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec05/summary01/images/int4_fp4_ex_4.png) | ![INT4](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec05/summary01/images/int4_fp4_range_ex_4.png) | 
+| ![FP4 (E2M1)](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec05/summary01/images/int4_fp4_ex_3.png) | ![INT4](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec05/summary01/images/int4_fp4_range_ex_3.png) | 
+| ![FP4 (E3M0)](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec05/summary01/images/int4_fp4_ex_4.png) | ![INT4](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec05/summary01/images/int4_fp4_range_ex_4.png) | 
+
+> **Note**: **MX**(Microscaling)
+>
+> LLM 양자화에서는 블록 단위로 scale factor를 보편적으로 사용한다. 가중치를 4bit(`E2M1`)로 양자화하면서, 일정 블록 크기(k)마다 갖는 스케일을 8bit로 규격화하는 설계가 활용되고 있다.
+>
+> - MXFP4(OCP 표준, k=32) 스케일: `E8M0`(한계: 2의 거듭제곱만 표현 가능)
+>
+> - NVFP4(NVIDIA blackwall, k=16) 스케일: `E4M3` (소수점 mantissa 포함)
 
 ---
 
@@ -473,7 +481,7 @@ $$ A_{i} = \sum_{j}{C_{i,j} } + b_i $$
 
 ## 5.6 Symmetric vs Asymmetric Quantization
 
-unsigned int 타입의 양자화는 ReLU와 유사한 output activation을 대상으로 할 때 특히 유용하다.
+unsigned int 양자화는 ReLU처럼 음의 값이 없는 output activation에서 주로 유용하다.
 
 | | Symmetric<br/>(signed) | Symmetric<br/>(unsigned) | Asymmetric<br/>(unsigned) |
 | :---: | :---: | :---: | :---: |

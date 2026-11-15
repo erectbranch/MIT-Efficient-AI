@@ -119,7 +119,7 @@ Deep Compression에서는 **K-Means Algorithm** 기반의, **non-uniform weight 
 
 - (-) reconstruction 과정에서 time complexity, computation overhead가 크다.
 
-- (-) weight가 메모리에서 연속적이지 않기 떄문에, memory access에서 긴 지연이 발생하게 된다.
+- (-) weight가 메모리에서 연속적이지 않기 때문에, memory access에서 긴 지연이 발생하게 된다.
 
 - (-) activation은 입력에 따라 dynamic하게 변하므로, activation quantization으로 clustering-based approach는 적합하지 않다.
 
@@ -189,7 +189,7 @@ a, b, c를 다음과 같이 압축하여 정의했다고 하자.
 
 ### 5.10.1 Product Quantization
 
-> [MATRIN KERSNER BLOG: Kill the bits and gain the speed?](https://martinkersner.com/2019/11/28/kill-the-bits/#product-quantization)
+> [MARTIN KERSNER BLOG: Kill the bits and gain the speed?](https://martinkersner.com/2019/11/28/kill-the-bits/#product-quantization)
 
 앞서 살펴본 Vector Quantization(VQ)는 **Product Quantization**(PQ)의 특수한 경우로 볼 수 있다. 다음은 Product Quantization의 두 가지 경우를 비교한 표다.
 

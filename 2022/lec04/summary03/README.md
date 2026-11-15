@@ -52,7 +52,7 @@ for m in range(m):
 </tr>
 </table>
 
-따라서, 행렬이 희소할수록(= \#nonzero가 많을수록) 연산량은 줄어든다.
+따라서, 행렬이 희소할수록(= \#nonzero가 적을수록) 연산량은 줄어든다.
 
 ---
 
@@ -160,7 +160,7 @@ SpMM과 SDDMM 연산을 효율적으로 수행하기 위한 **Hierarchical 1-Dim
 
 > row length(=\#nonzero) **CoV**(Coefficient of Variation): `Std(row length)/Mean(row length)`
 
-> 검은색 실선: 데이터셋에서 sparse matrix의 평균 CoV를 나나탠다.
+> 검은색 실선: 데이터셋에서 sparse matrix의 평균 CoV를 나타낸다.
 
 ---
 
@@ -177,9 +177,9 @@ SpMM과 SDDMM 연산을 효율적으로 수행하기 위한 **Hierarchical 1-Dim
 || structured-sparse matrix $W$ | | structured-sparse<br/>compressed matrix $W$ |
 | :---: | --- | :---: | --- | 
 || ![M:N sparsity 1](images/mn_sparsity_1.png) | $\rightarrow$ | ![M:N sparsity 2](images/mn_sparsity_2.png) |
-| \#elements | $R \times C$ <br> | | (Data) $R \times C/2$ + <br> (Indice) $R \times C/2$ (**2-bits**) |
+| \#elements | $R \times C$ <br> | | (Data) $R \times C/2$ + <br> (Indices) $R \times C/2$ (**2-bits**) |
 
-해당 indice를 사용해 입력을 마스킹하는 것으로, 입력인 Dense matrix( $K$ elements )에서 오로지 $K/2$ 개의 원소만으로 GEMM 연산을 수행할 수 있다.
+해당 indices를 사용해 입력을 마스킹하는 것으로, 입력인 Dense matrix( $K$ elements )에서 오로지 $K/2$ 개의 원소만으로 GEMM 연산을 수행할 수 있다.
 
 | Dense $M \times N \times K$ GEMM | Sparse $M \times N \times K$ GEMM |
 | :---: | :---: |
