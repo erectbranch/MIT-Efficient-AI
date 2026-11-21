@@ -2,7 +2,7 @@
 
 > [Lecture 06 - Quantization (Part II) | MIT 6.S965](https://youtu.be/3nqUFSSJYKQ)
 
-> [EfficientML.ai Lecture 6 - Quantization (Part II) (MIT 6.6940, Fall 2023, Zoom recording)](https://youtu.be/n72ndSimkB8?si=xU98arzumiap6buV)
+> [EfficientML.ai Lecture 6 - Quantization (Part II) (MIT 6.5940, Fall 2023, Zoom recording)](https://youtu.be/n72ndSimkB8?si=xU98arzumiap6buV)
 
 > [A Survey of Quantization Methods for Efficient Neural Network Inference 논문(2021)](https://arxiv.org/abs/2103.13630)
 
@@ -16,21 +16,21 @@
 
 ## 6.1 Quantization Granularity
 
-다음은 하나의 tensor에서 quantization fuction이 적용되는 범위를, 세 가지 대표적인 quantization granularity별로 나타낸 그림이다.
+다음은 하나의 tensor에서 양자화를 적용하는 세 가지 대표적인 단위를 보여준다.
 
 | Per-Tensor<br/>(Layer-wise) | Per-Channel<br/>(Channel-wise) | Per-Vector<br/>(Group-wise) |
 | :---: | :---: | :---: |
 | ![Per-Tensor](images/granularity_per-tensor.png) | ![Per-Channel](images/granularity_per-channel.png) | ![Group](images/granularity_group.png) |  
 
-오른쪽에 위치한 방법일수록 다음과 같은 특징을 갖는다.
+오른쪽 방법(fine-grained)일수록 다음과 같은 특징을 갖는다.
 
-- (+) 보다 fine-grained quantization으로, 더 높은 정확도를 달성할 수 있다.
+- (+) 보다 fine-grained하므로, 양자화 오차를 줄일(더 높은 정확도를 달성할) 수 있다.
 
   > 특히 작은 모델, 혹은 low bit-width quantization에서 정확도 보존에 유리하다.
 
 - (-) computational overhead가 크다.
 
-  > 예를 들어 per-tensor quantization은 각 레이어마다 모든 weight tensor가 하나의 scaling factor $S$ 를 공유하지만, per-vector quantization은 모든 vector 단위마다 scaling factor를 갖는다.
+  > 예를 들어 per-tensor는 각 레이어의 모든 가중치 텐서가 단일 scaling factor $S$ 를 갖지만, per-vector는 모든 vector가 각자 scaling factor를 갖는다.
 
 - (-) 하드웨어에서 지원하지 않거나, 최적화가 어렵다.
 
@@ -40,21 +40,17 @@
 
 > [Data-Free Quantization through Weight Equalization and Bias Correction 논문(2019)](https://arxiv.org/abs/1906.04721)
 
-MobileNetV2 모델의 weight를 대상으로 PTQ를 적용하고 싶다고 하자. 다음은 MobileNetV2의 첫 번째 depthwise-separable 레이어의, 출력 채널별 weight range를 나타낸 그래프다.
+다음은 MobileNetV2의 첫 번째 depthwise-separable 레이어에서, 채널별 가중치의 크기 range이다. (채널별 편차가 큰 것을 확인할 수 있다.)
 
 ![weight range per output channel](images/weight_range_per_output_channel_resize.png)
 
-- 채널별 weight range가 다양하다.
-
-다음은 symmetric linear quantization에서, 두 가지 granularity(per-tensor, per-channel) 기준의 양자화 출력을 비교한 것이다.
-
-> weight distribusion과 quantization resolution를 나타낸 그림이다.
+다음은 symmetric linear quantization에서 양자화 전 가중치의 range와, per-tensor 및 per-channel 시 양자화가 표현하는 값의 range를 비교한 그림이다. (weight distribution vs. quantization resolution)
 
 | | Per-Tensor | Per-Channel |
 | :---: | :---: | :---: |
 | ![model ex](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary01/images/per-tensor_vs_per-channel_1.png) | ![per-tensor](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary01/images/per-tensor_vs_per-channel_2.png) | ![per-channel](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary01/images/per-tensor_vs_per-channel_3.png) |
-| Fliter scaling factor | single scale $S$ | $S_1, \cdots S_C$  |
-| quantization resolution | bad | good |
+| Filter scaling factor | single scale $S$ | $S_1, \cdots S_C$  |
+| quantization resolution | bad | **good** |
 | outlier | sensitive | robust |
 
 ---
@@ -63,7 +59,7 @@ MobileNetV2 모델의 weight를 대상으로 PTQ를 적용하고 싶다고 하�
 
 > [Data-Free Quantization through Weight Equalization and Bias Correction 논문(2019)](https://arxiv.org/abs/1906.04721)
 
-반면, 채널마다의 가중치 값의 범위를 비슷하게 정규화하는 방식으로, quantization error를 줄일 수 있다. (**Cross-Layer Equalization**) CLE는 이웃하는 두 레이어를 동시에 scaling하는 방식으로 최적화를 수행한다.
+반면, 채널마다의 가중치 값의 범위를 비슷하게 정규화하여 양자화 오차를 줄일 수 있다. (**Cross-Layer Equalization**) 이때 CLE는 이웃하는 두 레이어를 동시에 scaling한다.
 
 ![CLE neighbor layers](images/cle_neighbor_layer.png)
 
@@ -148,7 +144,7 @@ $$ = \gamma \mathcal{N} \left( { {- \beta} \over {\gamma} } \right) + \beta \lef
 
 아래 그림은 MobileNetV2 모델에서, bias correction 전/후 biased output error의 분포를 비교한 그림이다.
 
-![after bias correction](images/after_bias_correction.png) |
+![after bias correction](images/after_bias_correction.png)
 
 ---
 
@@ -178,7 +174,7 @@ $$ \tilde{W} = s \cdot clip \left( \lfloor {W \over s} \rfloor + h(v) \ , n \ , 
 
   | | |
   | :---: | :---: |
-  | ![rectified sigmoid 1](images/rectified_sigmoid.png) | ![rectified sigmoid 2](images/rectified_sigmoid_deriative.png) |
+  | ![rectified sigmoid 1](images/rectified_sigmoid.png) | ![rectified sigmoid 2](images/rectified_sigmoid_derivative.png) |
 
 $$ h(V) = clip(\sigma (V)(\zeta - \gamma ) + \gamma , 0, 1) $$
 
@@ -227,7 +223,7 @@ $$ f_{reg}(V) = \sum_{i,j} 1 - |2h (V_{i,j}) - 1|^{\beta} $$
 
 위 논문에서는 몇 가지 트릭을 통해 양자화 전후 MSE(**mean-square-error**)를 최소화하는 clipping range를 찾는다. 다음과 같이 $[-\alpha , \alpha]$ 범위를 $2^M$ 개 영역으로 나누는 uniform quantization을 수행했다고 하자. 
 
-![uniformly quantized activation distribution](images/uniform_quantized_acitvation.png)
+![uniformly quantized activation distribution](images/uniform_quantized_activation.png)
 
 - quantization step: $\triangle = { {2\alpha} / {2^M} }$
 

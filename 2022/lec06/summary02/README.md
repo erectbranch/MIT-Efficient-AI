@@ -55,13 +55,13 @@ $$ Y \rightarrow S_{Y}(q_{Y} - Z_{Y}) = Q(Y) $$
 
 $$ { {\partial Q(W)} \over {\partial W} } = 0 $$
 
-따라서 다음과 같이 gradient update 과정 역시 불가능하게 된다.
+따라서 경사 하강법을 통한 기울기 계산 또한 불가능하다.
 
 $$ g_{W} = { {\partial L} \over {\partial W} } = { {\partial L} \over {\partial Q(W)} } \cdot { {\partial Q(W)} \over {\partial W} } = 0 $$
 
 이러한 문제를 해결하기 위해 등장한 방법이 **Straight-Through Estimator**(STE)이다.
 
-- ${ {\partial Q(W)}/{\partial W} }$ deriative를 무시하고, identity function처럼 고려한다. 
+- ${ {\partial Q(W)}/{\partial W} }$ derivative를 무시하고, identity function처럼 고려한다. 
 
 - 따라서 quantized weight만으로 바로 gradient update를 수행한다.
 
@@ -87,7 +87,7 @@ $$ g_{W} = { {\partial L} \over {\partial W} } = { {\partial L} \over {\partial 
 
 - computation: bit operation
 
-real number weight 연산과, binary quantizated weight 연산을 비교해 보자.
+real number weight 연산과, binary quantized weight 연산을 비교해 보자.
 
 | baseline | Real Number Weights | Binary Quantized Weights |
 | :---: | :---: | :---: |
@@ -97,7 +97,7 @@ real number weight 연산과, binary quantizated weight 연산을 비교해 보�
 | memory | 1x | ~32x less |
 | computation | 1x | ~2x less |
 
-**Binarization**은 크게 deterministic binarization, stochastic binarizaion 방법으로 나뉜다.
+**Binarization**은 크게 deterministic binarization, stochastic binarization 방법으로 나뉜다.
 
 - **Deterministic Binarization**
 
@@ -117,9 +117,9 @@ q = sign(r) = \begin{cases} +1, & r \ge 0 \\ -1, & r < 0 \end{cases}
 
 > [BinaryConnect: Training Deep Neural Networks with binary weights during propagations 논문(2015)](https://arxiv.org/abs/1511.00363)
 
-대표적으로 BinaryConnection 논문은 다음과 같이 양자화한다.
+대표적으로 BinaryConnect 논문은 다음과 같이 양자화한다.
  
-- discrete한 정도를 averaging할 수 있도록, **hard sigmoid**를 이용해서 probability를 결정한다.( $\sigma (r)$ ) 
+- **hard sigmoid**를 이용해서 확률을 이진화한다.( $\sigma (r)$ ) 
 
   ![hard sigmoid](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary02/images/hard_sigmoid.png)
 
@@ -133,6 +133,8 @@ $$ \sigma (r) = \min (\max ({ {r+1} \over {2} }), 1) $$
 
 - (-) 하드웨어에서 probability 계산을 위한 함수를 지원하지 않을 수 있다.
 
+> soft sigmoid 대신 **hard sigmoid**를 사용하는 이유는, 계산 비용 이득과 실험 결과가 우수했기 때문이다.
+
 ---
 
 ### 6.7.2 Binarize the weights with scaling factor
@@ -143,7 +145,7 @@ XNOR-Net 논문에서는 weight binarization에 따른 정확도를 회복하기
 
 $$ W \approx \alpha W^{\mathbb{B} } $$
 
-| weights<br/>(32bit float) | BinaryConnection | XNOR-Net |
+| weights<br/>(32bit float) | BinaryConnect | XNOR-Net |
 | :---: | :---: | :---: |
 | ![fp32 weight ex](images/binarize_ex_1.png) | ![binary weight ex](images/binarize_ex_2.png) | ![XNOR-Net weight ex](images/binarize_ex_3.png) |
 
