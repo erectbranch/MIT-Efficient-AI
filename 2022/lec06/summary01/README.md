@@ -8,15 +8,7 @@
 
 > [A Comprehensive Survey on Model Quantization for Deep Neural Networks 논문(2022)](https://arxiv.org/abs/2205.07877)
 
-다음은 대표적인 **Post-Training Quantization**(PTQ) 파이프라인을 나타낸 그림이다.
-
-![PTQ pipeline](images/ptq_pipeline.png)
-
----
-
-## 6.1 Quantization Granularity
-
-다음은 하나의 tensor에서 양자화를 적용하는 세 가지 대표적인 단위를 보여준다.
+다음은 양자화의 세 가지 대표적인 granularity를 보여준다.
 
 | Per-Tensor<br/>(Layer-wise) | Per-Channel<br/>(Channel-wise) | Per-Vector<br/>(Group-wise) |
 | :---: | :---: | :---: |
@@ -28,7 +20,7 @@
 
   > 특히 작은 모델, 혹은 low bit-width quantization에서 정확도 보존에 유리하다.
 
-- (-) computational overhead가 크다.
+- (-) computational overhead가 커진다.
 
   > 예를 들어 per-tensor는 각 레이어의 모든 가중치 텐서가 단일 scaling factor $S$ 를 갖지만, per-vector는 모든 vector가 각자 scaling factor를 갖는다.
 
@@ -36,72 +28,64 @@
 
 ---
 
-### 6.1.1 Per-Tensor vs Per-Channel Quantization
+## 6.1 Cross-Layer Equalization (CLE)
 
 > [Data-Free Quantization through Weight Equalization and Bias Correction 논문(2019)](https://arxiv.org/abs/1906.04721)
 
-다음은 MobileNetV2의 첫 번째 depthwise-separable 레이어에서, 채널별 가중치의 크기 range이다. (채널별 편차가 큰 것을 확인할 수 있다.)
+> **Note**: per-tensor vs. per-channel
+>
+> 다음은 symmetric linear quantization에서 비교한 weight distribution vs. quantization resolution이다.
+>
+> | | Per-Tensor | Per-Channel |
+> | :---: | :---: | :---: |
+> | ![model ex](images/per-tensor_vs_per-channel_1.png) | ![per-tensor](images/per-tensor_vs_per-channel_2.png) | ![per-channel](images/per-tensor_vs_per-channel_3.png) |
+> | Filter scaling factor | single scale $S$ | $S_1, \cdots S_C$  |
+> | quantization resolution | bad | **good** |
+> | outlier | sensitive | robust |
 
-![weight range per output channel](images/weight_range_per_output_channel_resize.png)
-
-다음은 symmetric linear quantization에서 양자화 전 가중치의 range와, per-tensor 및 per-channel 시 양자화가 표현하는 값의 range를 비교한 그림이다. (weight distribution vs. quantization resolution)
-
-| | Per-Tensor | Per-Channel |
-| :---: | :---: | :---: |
-| ![model ex](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary01/images/per-tensor_vs_per-channel_1.png) | ![per-tensor](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary01/images/per-tensor_vs_per-channel_2.png) | ![per-channel](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary01/images/per-tensor_vs_per-channel_3.png) |
-| Filter scaling factor | single scale $S$ | $S_1, \cdots S_C$  |
-| quantization resolution | bad | **good** |
-| outlier | sensitive | robust |
-
----
-
-## 6.2 Weight Equalization: Cross-Layer Equalization
-
-> [Data-Free Quantization through Weight Equalization and Bias Correction 논문(2019)](https://arxiv.org/abs/1906.04721)
-
-반면, 채널마다의 가중치 값의 범위를 비슷하게 정규화하여 양자화 오차를 줄일 수 있다. (**Cross-Layer Equalization**) 이때 CLE는 이웃하는 두 레이어를 동시에 scaling한다.
+**Cross-Layer Equalization**는 이웃하는 두 레이어 단위로 채널 간 가중치 값의 범위를 균등하게 scale하여 per-tensor에서도 우수한 성능을 달성하였다.
 
 ![CLE neighbor layers](images/cle_neighbor_layer.png)
 
-다음은 CLE를 적용했을 때, layer 1과 layer 2 사이에서 가중치 값의 변화를 나타낸 예시다.
+> 어떤 레이어에서 가중치를 임의로 scaling하면, 이어지는 다음 레이어에서 입력의 스케일이 변화한다. 
+>
+> **idea**: 이전 레이어를 $s_i$ 로 나누어 축소했다면, 다음 레이어에서 입력 가중치에 $s_i$ 를 곱해서 상쇄할 수 있다. (ReLU: scale-equivariance)
+>
+> $$\mathrm{ReLU}(sx) = s \cdot \mathrm{ReLU}(x)$$
+
+다음은 MobileNetV2의 첫 번째 depthwise-separable 레이어에서, 채널별 가중치가 갖는 값의 범위를 나타낸다. (채널별 편차가 큰 것을 확인할 수 있다.)
+
+![weight range per output channel](images/weight_range_per_output_channel_resize.png)
+
+다음은 CLE를 적용한 후 레이어 1, 2에서의 가중치 값의 scale 변화이다.
 
 | CLE example |
 | :---: |
-| ![CLE range e.g. 1](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary01/images/cle_eg_1.png) |
+| ![CLE range e.g. 1](images/cle_eg_1.png) |
 | $\downarrow$ |
-| ![CLE range e.g. 2](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary01/images/cle_eg_2.png) |
+| ![CLE range e.g. 2](images/cle_eg_2.png) |
 
-두 개 레이어 층을 통과한 출력을 수식으로 표현하면 다음과 같다.
-
-- $f$ : activation function
-  
-  $$y = f(W^{(2)} f(W^{(1)}x + b^{(1)})+b^{(2)})$$
-
-위 수식에서 트릭을 통해, layer 1과 layer 2의 가중치에 scaling matrix를 추가할 수 있다.
-
-- $S$ : scaling factor를 갖는 diagonal matrix
-
-$$= f(W^{(2)} S \hat{f}(S^{-1}W^{(1)}x + S^{-1}b^{(1)})+b^{(2)})$$
-
-이때 $S$ 와 $S^{-1}$ 를 병합하고, 추가로 양자화 시 scaling factor까지 병합할 수 있다.(scaling equivariance)
-
-> ReLU는 scale-equivalent한 연산이다. $\mathrm{ReLU}(sx) = s \cdot \mathrm{ReLU}(x)$
-
-$$ \quad = f({\widehat{W} }^{(2)} \hat{f}({\widehat{W} }^{(1)} x + {\widehat{b} }^{(1)})+b^{(2)}) $$
-
-$a. \quad {\widehat{W} }^{(2)} = W^{(2)}S$
-
-$b. \quad {\widehat{W} }^{(1)} = S^{(-1)}W^{(1)}$
-
-$c. \quad {\widehat{b} }^{(1)} = S^{(-1)}b^{(1)}S$
+> **Note**: **bias scaling**
+>
+> 참고로 선형 연산의 등가성을 만족하기 위해 bias도 동일하게 scaling한다.
+>
+> $$ \hat{\mathbf{b}} ^{(1)} = \mathbf{S} ^{-1} \mathbf{b} ^{(1)} $$
+>
+> 단, 가중치를 스케일링하면서 $s_i < 1$ 인 스케일에 의해 bias $b_{i} ^{(1)}$ 가 지나치게 커질 수 있다.
+>
+> 이때는 해당 레이어에서 상수 $\mathbf{c}$ 를 빼고, 다음 레이어에서 뺀 만큼 보정하는 방식으로 보완한다.
+>
+> $$ \hat{\mathbf{b}} ^{(1)} = \mathbf{b} ^{(1)} - \mathbf{c} $$
+>
+> $$ \hat{\mathbf{b}} ^{(2)} = \mathbf{W} ^{(2)} \mathbf{c} + \mathbf{b} ^{(2)} $$
 
 ---
 
-### 6.2.1 Finding the Scaling Factor for CLE
+### 6.1.1 Finding the Scaling Factor for CLE
 
-논문에서는 각 channel $i$ 별 최적의 scaling factor를 다음과 같은 수식을 통해 찾는다.
+각 channel $i$ 에서 최적의 scaling factor를 다음 수식으로 찾는다.
 
-- ${\hat{r_i} }$ : 가중치 행렬 내 채널 $i$ 의 quantization range
+- $r_{i}^{(1)}$ : 첫 번째 레이어의 $i$ 번째 출력 채널에서 weight range
 
 - ${\hat{R} }$ : 가중치 행렬의 total range
 
@@ -111,36 +95,25 @@ $$ s_i = { {1} \over {r_{i}^{(2)} } }\sqrt{r_{i}^{(1)}r_{i}^{(2)} } $$
 
 | Before CLE | | After CLE |
 | :---: | :---: | :---: |
-| ![before cross layer equalization](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary01/images/before_cross-layer_equalization.png) | $\rightarrow$ | ![after cross layer equalization](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary01/images/after_cross-layer_equalization.png) |
+| ![before cross layer equalization](images/before_cross-layer_equalization.png) | $\rightarrow$ | ![after cross layer equalization](images/after_cross-layer_equalization.png) |
+
+> 참고로 데이터셋이나 추가 미세조정은 불필요하다. 또한, 획득한 scaling factor는 기존 가중치 행렬과 결합도 가능하다.
 
 ---
 
-## 6.3 Biased Error
+### 6.1.2 Quantization Bias Correction
 
-> [Data-Free Quantization through Weight Equalization and Bias Correction 논문(2019)](https://arxiv.org/abs/1906.04721)
+가중치 양자화로 생기는 오차 ( $\boldsymbol{\epsilon} = Q(\mathbf{W}) - \mathbf{W}$ ) 는 레이어를 거치며, 출력 분포에서 연달아 shifting을 유발하여 성능 저하로 이어진다. (**biased error**)
 
-> calibration data가 없고 모델이 **Batch Normalization**을 쓰는 경우, 유용하게 사용할 수 있다.
+따라서, 오차 기댓값 $\boldsymbol{\epsilon} \mathbb{E}[\mathbf{x}]$ 을 예측하고 bias에 반영하는 방식으로 보정한다.
 
-가중치 양자화로 발생하는 error ( $\epsilon = Q(W) - W$ ) 는, 출력 분포를 연달아 shifting시키면서 성능의 저하를 유발할 수 있다. 이를 **biased error**라고 지칭한다.
+$$\mathbf{b} _{\text{corrected}} = \mathbf{b} - \boldsymbol{\epsilon}\mathbb{E}[\mathbf{x}]$$
 
-$$ \mathbb{E}[y] - \mathbb{E}[\widehat{y}] =  \mathbb{E}[W\mathrm{x}] -  \mathbb{E}[\widehat{W}\mathrm{x}] = W \mathbb{E}[\mathrm{x}] - \widehat{W} \mathbb{E}[\mathrm{x}] = \triangle W \mathbb{E}[\mathrm{x}] $$
-
-> error가 입력 $\mathrm{x}$ 에 dependent하기 때문에, 기대값을 기반으로 bias를 보정한다.
-
-다음은 이러한 biased error의 빈도(출력 채널 단위)를 나타낸 그림이다.
-
-![biased error e.g.](images/biased_error_eg.png)
-
----
-
-### 6.3.1 Bias Correction
-
-**bias correction**는 calibration set 없이, (1) batch norm 파라미터와 (2) Gaussian pre-activation에 기반한 방법으로 bias를 보정하는 방법이다.
-
-$$ \mathbb{E}[\mathrm{x}] = \mathbb{E}[ReLU({\mathrm{x} }^{pre})] $$
-
-$$ = \gamma \mathcal{N} \left( { {- \beta} \over {\gamma} } \right) + \beta \left[ 1 - \Phi \left( { {- \beta} \over {\gamma} } \right) \right] $$
-
+> 별도의 데이터셋 없이 오차를 예측하기 위해서 BN(BatchNorm) 레이어의 파라미터를 활용한다. (입력은 Gaussian 분포로 가정) 
+>
+> $$ \mathbb{E}[\mathrm{x}] = \mathbb{E}[ReLU({\mathrm{x} }^{pre})] $$
+>
+> $$ = \gamma \mathcal{N} \left( { {- \beta} \over {\gamma} } \right) + \beta \left[ 1 - \Phi \left( { {- \beta} \over {\gamma} } \right) \right] $$
 
 아래 그림은 MobileNetV2 모델에서, bias correction 전/후 biased output error의 분포를 비교한 그림이다.
 
@@ -148,154 +121,121 @@ $$ = \gamma \mathcal{N} \left( { {- \beta} \over {\gamma} } \right) + \beta \lef
 
 ---
 
-### 6.3.2 AdaRound: Learning to Round
+## 6.2 Hierarchical Group Quantization
 
-> [Up or Down? Adaptive Rounding for Post-Training Quantization 논문(2020)](https://arxiv.org/abs/2004.10568)
+LLM을 대상으로 한 양자화는, 여러 단계로 구성한 (보다 세분화된) 양자화를 보편적으로 활용한다.
 
-양자화의 반올림으로 생기는 round error를 최소화하기 위해, 위 논문에서는 학습 가능한 파라미터에 기반한 **Adaptive Rounding**(AdaRound)라는 방법을 제안했다.
+다음은 `INT4` 가중치 양자화에서 활용하는 hierarchical group quantization의 예시다. (vs. Per-channel)
 
-| AdaRound | rounding-to-nearest vs AdaRound |
+| INT4<br/>Quantization | Data Types |
 | :---: | :---: |
-| ![AdaRound e.g.](images/adaround_ex.png) | ![AdaRound](images/adaround_vs_rounding_near.png) | 
+| **Per-Channel**<br/>(single-level) | ![single level](images/group_quantization_1.png) |
+| **VS-Quant**<br/>(Two-level) | ![vs-quant](images/group_quantization_2.png) |
+| **Shared MX**<br/>(Multi-level) | ![shared MX](images/group_quantization_3.png) |
 
-최적의 rounding 정책을 획득하기 위해, (1) 기존 가중치와 (2) $\triangle w = \delta$ (perturbation)을 추가한 soft-quantized weight와의 차이(L2 loss)를 최소화한다.
-
-```math
-\underset{V}{ {\mathrm{arg} }{min} } || W\mathrm{x} - \tilde{W}\mathrm{x}||^{2}_{F} + \underset{regularizer}{\lambda f_{reg}(V)}
-```
-
-- $\tilde{W}$  : soft-quantized weight
-
-  round down + learned value([0,1])과 같은 구조이다.
-
-$$ \tilde{W} = s \cdot clip \left( \lfloor {W \over s} \rfloor + h(v) \ , n \ , p \right) $$
-
-- rectified sigmoid function
-
-  | | |
-  | :---: | :---: |
-  | ![rectified sigmoid 1](images/rectified_sigmoid.png) | ![rectified sigmoid 2](images/rectified_sigmoid_derivative.png) |
-
-$$ h(V) = clip(\sigma (V)(\zeta - \gamma ) + \gamma , 0, 1) $$
-
-- regularization term: $h(v)$ 가 0~1 사이 값을 갖도록 유도한다.
-
-$$ f_{reg}(V) = \sum_{i,j} 1 - |2h (V_{i,j}) - 1|^{\beta} $$
+하지만, scaling factor를 세분화할수록 저장해야 하는 모델의 크기도 증가한다. 메모리 효율화를 위해서는, 적절한 수준의 세분화를 선택해야 한다.
 
 ---
 
-## 6.4 Calibration: Finding Clipping Range
+### 6.2.1 VS-Quant: Two-level Quantization
 
-양자화 대상의 clipping range를 정하는 과정을 **calibration**이라고 한다. 이때, 양자화 정책에 따라 clipping range $[\alpha , \beta]$ 의 성질이 다르다.
+> [VS-Quant: Per-Vector Scaled Quantization for Accurate Low-Precision Neural Network Inference 논문(2021)](https://arxiv.org/abs/2102.04503)
 
-| Symmetric | Asymmetric |
+VS-Quant 논문은 레이어, 벡터 단위에서 각각의 scale factor를 두는 양자화를 제안하였다.
+
+- $\gamma$ : per-tensor scaling factor (**coarse-grained**)
+
+- $S_q$ : per-vector scaling factor (**fine-grained**)
+
+$$ r \approx \underset{\text{per-layer}}{\gamma} \cdot \underset{\text{per-vector}}{S_q}(q-Z) $$
+
+![per-vector quantization](images/per-vector.png)
+
+> vector size: 16~64개 원소 묶음
+
+scaling factor의 저장 크기를 줄이기 위해 $S_q$ 는 `UINT4`를 사용하였다.
+
+> effective bit width: 4 + 4/16(scaling factor) = 4.25 bits
+
+---
+
+### 6.2.2 Shared Micro-exponents (MX)
+
+> [With Shared Microexponents, A Little Shifting Goes a Long Way 논문(2023)](https://arxiv.org/abs/2302.08007)
+
+**MX**는 '블록 단위 양자화+2단계 스케일링'에서 사용하는 scale factor를 효율적으로 연산하기 위한 정밀도 설계이다.
+
+- 1단계 `s`(scaling): 16개 element 묶음마다 8bit scaling
+
+- 2단계 `ss`(sub-scaling): 1단계 블록 내부에서, 2개 element마다 1bit 지수 scaling
+
+> HW 효율성을 고려해 2의 거듭제곱으로 스케일링 제한
+
+다음은 `FP8`와 `Shared MX`를 활용한 양자화를 비교한 표다.
+
+| Data Types | Description |
 | :---: | :---: |
-| ![symmetric](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary01/images/symmetric_asymmetric_quant_ex_1.png) | ![asymmetric](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary01/images/symmetric_asymmetric_quant_ex_2.png) | 
-| $\alpha = -\beta$ | $\alpha \neq -\beta$ |
+| `FP8` | ![FP8](images/shared_mx_vs_fp8_1.png) |
+| `Shared MX` | ![shared mx 1](images/shared_mx_vs_fp8_2.png) |
+
+> `k1`(block granularity), `k2`(sub-block granularity)
+
+논문에서는 세 가지 MX 포맷 패밀리(`MX4`, `MX6`, `MX9`)를 제안하였다.
+
+![MX family](images/mx_family.png)
 
 ---
 
-## 6.5 Linear Activation Quantization
+### 6.2.3 NVFP4: Adaptive Block Scaling with 4/6
 
-추론 시 동적으로 바뀌는 activation을 대상으로 한 다양한 양자화 방법이 제시되었다.
+> [Microscaling Data Formats for Deep Learning 논문(2023)](https://arxiv.org/abs/2310.10537): OCP(Open Compute Project) 규격화한 `MX`로, <U>이전 With Shared Microexponents 논문과 달리 sub-scale은 사용하지 않는다</U>.
 
----
+> [Four Over Six: More Accurate NVFP4 Quantization with Adaptive Block Scaling 논문(2025)](https://arxiv.org/abs/2512.02010)
 
-### 6.5.1 Collect Statistics: Exponential Moving Averages (EMA)
+> `NVFP4`는 NVIDIA Blackwell GPU(B200 등)의 Tensor Core에서 지원한다.
 
-> [Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference 논문(2018)](https://arxiv.org/abs/1712.05877)
+`FP4`는 정수 타입인 `INT4`에 비해 양자화 정확도에 유리하다. 예를 들어, 모델 출력에서 데이터가 몰려 있는 0 근처는 0.5 단위로 세밀히 표현하고, 드문 큰 값을 넓은 간격(1, 2)으로 표현할 수 있다.
 
-모델 훈련 중 max와 min 값의 exponential moving average(EMA)를 수집하고, 양자화 시 이를 활용하여 clipping range를 결정한다.
+- `FP4`: `0, 0.5, 1, 1.5, 2, 3, 4, 6` 등 (최댓값: 6)
 
-```math
-{\hat{r} }^{(t)}_{max, min} = \alpha \cdot {r}^{(t)}_{max, min} + (1-\alpha) \cdot {\hat{r} }^{(t-1)}_{max, min}
-```
+Four Over Six 논문에서는 주로 값의 간격이 넓은 `4`~`6`에서 심각한 양자화 오차(**rounding error**)가 발생함을 관찰하였다. (e.g., 값이 5라면, 최대 1의 오차 발생)
 
-> 이때, 수천 회 training step에 걸쳐서 평탄해지도록, EMA의 smoothing parameter( $\alpha$ ) 로 1에 가까운 값을 사용한다.
+| `NXFP4` (largest: 6) |
+| :---: |
+| ![fp4 quant error 1](images/fp4_6_largest.png) |
 
-> 단, activation range가 급격하게 변하는 훈련 초기(5만 ~ 200만 step)에는, computational overhead를 고려하여 EMA를 적용하지 않는다.
+따라서, 해당 논문에서는 큰 값에서 정밀한 표현이 필요한 block에선 최댓값을 `4`로 두는 방법을 제안하였다. (`6`과 함께 활용)
 
----
+- 큰 값: `4`, `6` $\rightarrow$ `2`, `3`, `4`로 표현 가능
 
-### 6.5.2 Minimize the Mean Square Error (MSE)
+| `NVFP4` (largest: 4) |
+| :---: |
+| ![fp4 quant error 2](images/fp4_4_largest.png) |
 
-> [Post training 4-bit quantization of convolutional networks for rapid-deployment 논문(2018)](https://arxiv.org/abs/1810.05723)
+> 최댓값을 4, 6으로 각각 양자화해본 뒤, 양자화 오차 기준으로 $E^{(4)} < E^{(6)}$ 인 경우는 최댓값을 4로 양자화한다.
 
-위 논문에서는 몇 가지 트릭을 통해 양자화 전후 MSE(**mean-square-error**)를 최소화하는 clipping range를 찾는다. 다음과 같이 $[-\alpha , \alpha]$ 범위를 $2^M$ 개 영역으로 나누는 uniform quantization을 수행했다고 하자. 
+다음은 대표적인 FP4 블록 포맷을 비교한 표다. effective bit width는 `NXFP4`보다 불리한 대신, 양자화 오차는 `MXFP4`보다 작다.
 
-![uniformly quantized activation distribution](images/uniform_quantized_activation.png)
-
-- quantization step: $\triangle = { {2\alpha} / {2^M} }$
-
-- 값은 midpoint 영역으로 반올림된다고 가정한다.
-
-  > $i \in [0, 2^M - 1]$ 개 bin에서, 값은 $[-\alpha + i \cdot \triangle, \alpha + (i+1) \cdot \triangle]$ 내 midpoint에 위치한다.
-
-위와 같은 설정에서 MSE는 다음과 같이 정의할 수 있다. ( $f$ : density function )
-
-$$ \underset{ {|r|}_{max} }{\min} \ \mathbb{E}[{(X - Q(X))}^{2}] $$
-
-$$ =	\int_{-\infty}^{-\alpha} f(x) \cdot (x+\alpha)^2 dx + \sum_{i=0}^{2^M -1} \int_{-\alpha + i\triangle}^{-\alpha + (i+1) \triangle} f(x) \cdot (x- q_i)^2 dx + \int_{\alpha}^{\infty} f(x) \cdot (x+\alpha)^2 dx $$
-
-- 첫 번째, 세 번째 항: clip error(clipping noise)에 해당된다. 
-
-  > 0을 중심으로 한 symmetrical distribution일 경우, 두 항은 동일하다. (e.g., Gaussian $N(0, {\sigma}^2)$ , Laplace $(0, b)$ ) 
-
-- 두 번째 항: rounding error(quantization noise)로, **expected mean-square-error**이다.
-
-여기서 (1) density function $f$ 를 piecewise linear function으로 근사하고, (2) symmetric distribution을 가정하면, 미분을 통해 최적의 clipping 값을 획득할 수 있다. 다음은 $f$ 가 Laplace 분포일 때 최적의 $\alpha$ 를 찾는 수식이다.
-
-$$ { {\partial \mathbb{E}[{(X - Q(X))}^{2}]} \over {\partial \alpha} } = { {2 \alpha} \over {3 \cdot 2^{2M} } } - 2be^{- \alpha / b} = 0 $$
+| | `MXFP4` | `NVFP4` |
+| :---: | :---: | :---: |
+| block size | 32 | 16 |
+| block scale | `E8M0` (2의 거듭제곱) | `E4M3` |
+| tensor scale | 없음(OCP 규격화에서 사라짐) | `FP32` |
+| effective bit width | 4.25 bits | 4.5 bits |
 
 ---
 
-### 6.5.3 Minimize Loss of Information
+#### 6.2.3.1 NVFP4 Computational Flow
 
-> [Integer Quantization for Deep Learning Inference: Principles and Empirical Evaluation 논문(2020)](https://arxiv.org/abs/2004.09602)
+다음은 NVIDIA Blackwell GPU 등에서 지원하는, 모델 학습에서 NVFP4 MatMul을 활용한 computational flow를 나타낸다. (모델 가중치: `FP32`, activations, 기울기: `BF16`)
 
-> [NVIDIA: 8-bit Inference with TensorRT](https://on-demand.gputechconf.com/gtc/2017/presentation/s7310-8-bit-inference-with-tensorrt.pdf)
+- Q(4/6), Q(2D Block): MatMul 직전 가중치, activation을 `NVFP4`로 양자화
 
-양자화 전,후 activation distribution(**entropy**) 분포의 차이를, **KL divergence**를 기반으로 최소화하여 양자화 오차를 줄일 수 있다.
+- accumulation에서는 `FP32`로 저장
 
-```math
-D_{KL}(P||Q) = {\sum}_{i}^{N}P(x_{i})\log{ {P(x_{i})} \over {Q(x_{i})} }
-```
+- 연산 결과는 `BF16`으로 반환
 
-다음은 ResNet 대상 실험에서 clipping 전/후 activation이 갖는 값의 빈도를 비교한 그림이다.
+![NVFP4 computational flow](images/NVFP4_computational_flow.png)
 
-| Before Clipping | After Clipping |
-| :---: | :---: |
-| ![no saturate ResNet activation](images/activation_clipping_ex_1.png) | ![saturate ResNet activation](images/activation_clipping_ex_2.png) |
-
----
-
-## 6.6 Data Free Quantization
-
-> [ZeroQ: A Novel Zero Shot Quantization Framework 논문(2020)](https://arxiv.org/abs/2001.00281)
-
-calibration을 위한 데이터셋이 없을 경우, batch normalization 파라미터를 기반으로 distilled data를 생성하여 양자화를 수행할 수 있다. (**Zero-Shot Quantization**)
-
-> (naive approach) $N(0, 1)$ 를 따르는 무작위 입력을 사용할 경우, 양자화 성능을 높이기 어렵다.
-
-> 8-V100 시스템에서 32개 distilled data를 만드는 시간은 3초 수준으로, computational overhead도 적다.
-
-
-| Gaussian data | Distilled data |
-| :---: | :---: |
-| ![Gaussian data](images/gaussian_data.png) | ![Distilled data](images/distilled_data.png)  |
-
-이러한 distilled data는 다음과 같은 최적화 문제를 통해 생성할 수 있다.
-
-```math
-\min_{x^r} \sum_{i=0}^{L} ||\tilde{\mu}_i^r - {\mu}_{i}||_{2}^{2} + || \tilde{\sigma}_{i}^{r} - \tilde{\sigma}_{i} ||_{2}^{2}
-```
-
-- $x^{r}$ : distilled input data
-
-- $i$ : layer(0~L)
-
-- ${\mu}_i, {\sigma}_i$ : BN 레이어에 저장된 평균, 표준편차
-
-- ${\tilde{\mu_i^r} }, {\tilde{ {\sigma}_{i}^{r} } }$ : distilled input data의 평균, 표준편차
 
 ---

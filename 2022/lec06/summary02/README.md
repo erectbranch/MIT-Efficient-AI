@@ -2,287 +2,283 @@
 
 > [Lecture 06 - Quantization (Part II) | MIT 6.S965](https://youtu.be/3nqUFSSJYKQ)
 
+> [EfficientML.ai Lecture 6 - Quantization (Part II) (MIT 6.5940, Fall 2023, Zoom recording)](https://youtu.be/n72ndSimkB8)
+
 > [Neural Network Quantization Technique - Post Training Quantization](https://medium.com/mbeddedwithai/neural-network-quantization-technique-post-training-quantization-ff747ed9aa95)
+
+다음은 대표적인 **Post-Training Quantization**(PTQ) 파이프라인을 나타낸 그림이다.
+
+![PTQ pipeline](images/ptq_pipeline.png)
+
+---
+
+## 6.3 Calibration: Finding Clipping Range
+
+양자화 대상의 clipping range를 정하는 과정을 **calibration**이라고 한다. 이때, 양자화 정책에 따라 clipping range $[\alpha , \beta]$ 의 성질이 다르다.
+
+| Symmetric | Asymmetric |
+| :---: | :---: |
+| ![symmetric](images/symmetric_asymmetric_quant_ex_1.png) | ![asymmetric](images/symmetric_asymmetric_quant_ex_2.png) | 
+| $\alpha = -\beta$ | $\alpha \neq -\beta$ |
+
+가중치는 추론 시 값이 고정되어 있으므로 min/max로 clipping range를 바로 정할 수 있다. 반면 <U>activation은 입력 샘플마다 값이 다르므로 clipping range를 결정할 방법이 필요</U>하다.
+
+---
+
+### 6.3.1 Exponential Moving Averages (MinMax)
+
+> [Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference 논문(2018)](https://arxiv.org/abs/1712.05877)
+
+activation에서 **max**, **min** 값의 exponential moving average(EMA)로 range를 정할 수 있다. (학습 중 수집)
+
+```math
+{\hat{r} }^{(t)}_{max, min} = \alpha \cdot {r}^{(t)}_{max, min} + (1-\alpha) \cdot {\hat{r} }^{(t-1)}_{max, min}
+```
+
+![EMA quant](images/quant_ema.png)
+
+> 훈련 초기(5만 ~ 200만 step): activation의 값의 급격한 변화를 고려해, activation 양자화를 비활성화한다. (EMA 갱신이 뒤쳐지므로)
+
+하지만 minmax 방법은 **outlier**에 의해, 조밀한 표현이 필요한 작은 activation 값 구간에서 양자화 resolution의 저하로 이어질 수 있다.
+
+![EMA quant outlier](images/quant_outlier.png)
+
+> 반대로, outlier를 clipping하면 잘려나간 만큼 오차가 발생한다. (clipping error)
+
+---
+
+### 6.3.2 Minimize Loss of Information (KL Divergence)
+
+> [NVIDIA: 8-bit Inference with TensorRT](https://on-demand.gputechconf.com/gtc/2017/presentation/s7310-8-bit-inference-with-tensorrt.pdf)
+
+원본(`FP32`)과 양자화 후(`INT8`)의 activation의 **KL divergence** 오차를 줄이는 calibration이 가능하다.
+
+- P: FP32에서 얻은 activation 히스토그램 (Q: INT8에서 획득)
+
+```math
+D_{KL}(P||Q) = {\sum}_{i}^{N}P(x_{i})\log{ {P(x_{i})} \over {Q(x_{i})} }
+```
+
+> **Note**: 히스토그램의 '밀도' 오차를 최소화
+>
+> - 빈도: activation value가 calibration 과정에서 얼마나 자주 관찰되는지
+>
+> 양자화 전후 출력을 빈도 기반의 히스토그램으로 정규화하면, 이산 확률 분포(discrete probability distribution)가 되어 KL divergence로 비교할 수 있다.
+
+---
+
+### 6.3.3 Minimize the Mean Square Error (MSE)
+
+clipping을 사용하는 uniform quantization에서, 양자화 오차는 크게 두 종류로 분류할 수 있다.
+
+- clipping 내부: 양자화 간격에 따른 rounding error
+
+- clipping 외부: 경계 밖의 값이 경계 값으로 잘리는 clipping error
+
+| Max-scaled | Clipped |
+| :---: | :---: |
+| ![max-scaled](images/max_vs_clipped_1.png) | ![clipped](images/max_vs_clipped_2.png) |
+
+> **Note**: MSE(Mean Square Error) 기반 양자화 오차 최소화
+>
+> rounding과 clipping error 항을 모두 최소화해야 한다. (절댓값: 양음 outlier 반영)
+>
+> - $s$ : clipping 경계
+>
+> - $B$ : 양자화 비트 수
+>
+> $$J(s) = \underset{\text{rounding error}}{\int_0^s \frac{4^{-B}}{3} s^2 f_{|X|}(x) dx} + \underset{\text{clipping error}}{\int_s^\infty (s - x)^2 f_{|X|}(x) dx}$$
+
+---
+
+#### 6.3.3.1 OCTAV: MSE using Newton-Raphson
+
+> [Optimal Clipping and Magnitude-aware Differentiation for Improved Quantization-aware Training 논문(2022)](https://arxiv.org/abs/2206.06501)
+
+위 논문에서는 OCTAV(Optimally Clipped Tensors And Vectors)라는 양자화 기법을 제안하였다. (**Note**의 MSE 손실항 참고)
+
+**(1)** clipping 범위 내부, 외부를 indicator function으로 정의할 수 있다. (잘리면 0)
+
+$$\mathbf{1} _{\{|X| \le s\}} = \begin{cases} 1 & \text{if } |X| \le s \\ 0 & \text{if } |X| > s \end{cases}$$
+
+> 0과 1의 이산 함수라고 하더라도, 기댓값( $\mathbb{E}$ )을 취하는 순간 가중 적분으로 연속 함수(CDF)로 변환된다.
+
+**(2)** 각 error 항을 기댓값으로 표현할 수 있다.
+
+> **Note**: **LOTUS**(Law of the unconscious statistician)를 활용한 기댓값 계산
+>
+> - 발생할 수 있는 모든 결과값 $g(x)$ , 그 값이 발생할 확률 밀도 $f_X(x)$
+>
+> $$\int_R g(x) f_X(x) \, dx = \mathbb{E}\left[g(X)\right]$$
+
+- **rounding error** (참고: ${4^{-B}}/{3} s^2$ 는 상수임)
+
+$${\int_0^s \underbrace{\frac{4^{-B}}{3} s^2}_{\text{g(x)}} f_{|X|}(x) dx} =  \mathbb{E}\left[g(X) \mathbf{1} _{\{X \in R\}}\right]$$
+
+$$ = \frac{4^{-B}}{3} s^2 \, \mathbb{E}\left[\mathbf{1} _{\{|X| \le s\}}\right] $$
+
+- **clipping error**
+
+$$\int_s^\infty (s - x)^2 f_{|X|}(x) dx = \mathbb{E}\left[(s - X)^2 \mathbf{1} _{\{X > s\}}\right]$$
+
+**(3)** 계단 함수로 미분이 불가능한 $\mathbf{1} _{\{|X| > s\}}$ , $\mathbf{1} _{\{|X| \le s\}}$ 를 근사
+
+$$\frac{\partial \mathbf{1}_{\{|X| \le s\}}}{\partial s} \approx 0, \quad \frac{\partial \mathbf{1}_{\{|X| > s\}}}{\partial s} \approx 0$$
+
+**(4)** $s$ 로 2차 미분 시 strictly convex하다.
+
+$$J''(s) = \frac{2 \cdot 4^{-B}}{3} \mathbb{E}\left[\mathbf{1}_{\{|X| \le s\}}\right] + 2 \, \mathbb{E}\left[\mathbf{1}_{\{|X| > s\}}\right] $$
+
+> **Note**: 확률 변수의 기댓값은 항상 0 이상이다.
+
+즉, Newton-Raphson 방법으로 전역 최솟값에 도달할 수 있다. ( $J'(s)=0$ 이면서 $J''(s) > 0$ )
+
+> QAT 시, 매 iteration마다 10회 Newton-Raphson을 반복하여 최적 클리핑 값을 찾는다.
+
+---
+
+## 6.4 Rounding
+
+---
+
+### 6.4.1 AdaRound: Learning to Round
+
+> [Up or Down? Adaptive Rounding for Post-Training Quantization 논문(2020)](https://arxiv.org/abs/2004.10568)
+
+**Adaptive Rounding**(AdaRound)는 올림, 내림을 결정하는 반올림 파라미터 $\mathbf{V}$ 를 직접 학습하여 rounding error를 개선하였다.
+
+- MSE 손실 + 반올림 파라미터를 학습하기 위한 정규화 손실
+
+$$\min_{\mathbf{V}} \|\ f_a(\mathbf{Wx}) - f_a(\mathbf{\widetilde{W}}\mathbf{\hat{x}})\ \|_F^2 + \lambda f_{\text{reg}}(\mathbf{V})$$
+
+| AdaRound | rounding-to-nearest vs AdaRound |
+| :---: | :---: |
+| ![AdaRound e.g.](images/adaround_ex.png) | ![AdaRound](images/adaround_vs_rounding_near.png) | 
+
+> **Note**: 반올림 파라미터의 학습 방법
+>
+> - 반올림은 0(내림) 또는 1(올림)의 이진값이 되어야 하지만, 처음에는 0\~1 사이의 연속 값을 갖도록 허용한다.
+>
+> - rectified sigmoid 함수에 대입하여 학습한다. ( $\sigma$ : 시그모이드 함수 )
+>
+> $$h(V_{i,j}) = \text{clip}(\sigma(V_{i,j})(\zeta - \gamma) + \gamma,\ 0,\ 1)$$
+
+> gradient 소실을 방지하는 하이퍼파라미터: $\zeta=1.1, \gamma=-0.1$
+
+- 학습 중 0\~1 사이의 값에서 weight는 다음과 같이 반올림을 적용한다. ( $\tilde{W}$  : soft-quantized weight )
+
+$$ \tilde{W} = s \cdot \text{clip} \left( \lfloor {W \over s} \rfloor + h(v) \ , n \ , p \right) $$
+
+- 정규화를 통해, $h(V_{i,j})$ 가 0 혹은 1의 양극단 값을 갖도록 유도한다.
+
+$$ f_{reg}(V) = \sum_{i,j} 1 - |2h (V_{i,j}) - 1|^{\beta} $$
+
+---
+
+### 6.4.2 GPTQ: Adaptive Rounding for Transformers
+
+> [Optimal Brain Compression: A Framework for Accurate Post-Training Quantization and Pruning 논문(2022)](https://arxiv.org/abs/2208.11580)
+
+> [GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers 논문(2022)](https://arxiv.org/abs/2210.17323)
+
+GPTQ는 transformer 모델의 PTQ에서, 2차 정보(inverse Hessian)를 활용한 rounding 알고리즘을 제안하였다.
+
+- ${w_q - \mathrm{quant}(w_q)}$ : 양자화 오차
+
+- 모든 가중치가 출력 activation에 미치는 영향이 다르므로, inverse Hessian $H^{-1}$ 을 수식에 반영
+
+$$\delta = -\frac{w_q - \mathrm{quant}(w_q)}{[H^{-1}]_{qq}} \cdot (H^{-1})_{:,q}$$
+
+> $\mathbf{H} + \lambda \mathbf{I}$ : 작은 상수를 대각성분에 추가하는 dampening도 적용한다. (indefinite 방지)
+
+아이디어의 핵심은, 가중치 $q$ 를 양자화할 때 inverse Hessian에서 $q$ 번째 대각 성분부터 그 row 성분 정보만 있으면 충분하다는 관찰에서 비롯되었다.
+
+> **Cholesky Decomposition**: 대칭행렬을 하삼각, 상삼각 행렬로 분해하는 풀이법
+
+![GPTQ cholesky](images/gptq_cholesky.png)
+
+양자화 전에 미리 inverse Hessian를 얻고 Cholesky 분해를 1회 진행해 둔다. (양자화 중에는 미리 구해둔 row 데이터만 가져온다.)
+
+> E2E latency: 175B 모델(OPT-175B) 기준으로, NVIDIA A100에서 약 4 GPU hours
+
+---
+
+## 6.5 ZeroQ: Data Free Quantization
+
+> [ZeroQ: A Novel Zero Shot Quantization Framework 논문(2020)](https://arxiv.org/abs/2001.00281)
+
+calibration을 위한 데이터셋이 없을 경우, batch normalization 파라미터를 기반으로 distilled data를 생성하여 양자화를 수행할 수 있다. (**Zero-Shot Quantization**)
+
+> (naive approach) $N(0, 1)$ 를 따르는 무작위 입력을 사용할 경우, 양자화 성능을 높이기 어렵다.
+
+> 8-V100 시스템에서 32개 distilled data를 만드는 시간은 3초 수준으로, computational overhead도 적다.
+
+| Gaussian data | Distilled data |
+| :---: | :---: |
+| ![Gaussian data](images/gaussian_data.png) | ![Distilled data](images/distilled_data.png)  |
+
+이러한 distilled data는 다음과 같은 최적화 문제를 통해 생성할 수 있다.
+
+```math
+\min_{x^r} \sum_{i=0}^{L} ||\tilde{\mu}_i^r - {\mu}_{i}||_{2}^{2} + || {\sigma}_{i}^{r} - \tilde{\sigma}_{i} ||_{2}^{2}
+```
+
+- $x^{r}$ : distilled input data
+
+- $i$ : layer(0~L)
+
+- ${\mu}_i, {\sigma}_i$ : BN 레이어에 저장된 평균, 표준편차
+
+- ${\tilde{\mu_i^r} }, {\tilde{ {\sigma}_{i}^{r} } }$ : distilled input data의 평균, 표준편차
 
 ---
 
 ## 6.6 Quantization-Aware Training(QAT)
 
-**Quantization-Aware Training**(QAT)이란 training 혹은 re-training(fine-tuning)을 통해, 최적의 quantization scheme을 찾는 방법이다.
+다음은 **Post-Training Quantization**(PTQ)와 **Quantization-Aware Training**(QAT)의 특징을 비교한 도표다.
 
 | | PTQ | QAT |
 | :---: | :---: | :---: |
-| 속도 | 대체로 빠르다 | 느리다 |
-| re-training | 불필요 | 필요 |
-| Plug and Play | 가능 | re-training 필요 |
-| accuracy drop | 조절하기 힘들다. | 어느 정도 조절할 수 있다. |
+| | ![PTQ](images/ptq_vs_qat_1.png) | ![QAT](images/ptq_vs_qat_2.png) |
+| Speed | 빠르다 | 느리다 |
+| Re-training | X | O |
+| Plug and Play | O | X |
+| Accuracy Drop | 비교적 크다 | 비교적 보존된다 |
 
 > Plug and Play(PnP): 별다른 설정없이 적용 가능
 
----
-
-### 6.6.1 Simulated/Fake Quantization
-
-모델의 학습 과정에서, 양자화 후 정확도를 미리 확인하는 simulation을 통해 최적의 양자화 정책을 결정할 수 있다. (**simulated quantization** = **fake quantization**)
-
-- 훈련 중 weight W의 full precision copy는 유지된다.
-
-- 정수 값을 사용하면 포착하지 못할 small gradient를 문제 없이 반영할 수 있다.
-
-- 훈련 후 실제 추론에서는 quantized weight를 사용한다.
-
-다음은 simulated quantization 방법을 통해, linear quantization 기반 weight, activation quantization을 수행하는 연산 그래프다.
-
-![linear quantization forward, backward](images/linear_forward_backward.png)
-
-- Weight quantization
-
-$$ W \rightarrow S_{W}(q_{W} - Z_{W}) = Q(W) $$
-
-- Activation quantization
-
-$$ Y \rightarrow S_{Y}(q_{Y} - Z_{Y}) = Q(Y) $$
+> 데이터셋이 갖춰져 있으며 훈련 비용에 대한 제약이 없다면, QAT를 사용하는 것이 좋다. 하지만 모델의 수명이 짧거나 정확도를 크게 신경쓸 필요가 없다면 PTQ가 효율적이다.
 
 ---
 
-### 6.6.2 Straight-Through Estimator(STE)
+### 6.6.1 Fake Quantization
 
-> [Estimating or Propagating Gradients Through Stochastic Neurons for Conditional Computation 논문(2013)](https://arxiv.org/abs/1308.3432)
+양자화 이전 값을 가지면서, 동시에 양자화된 값을 시뮬레이션하는 방식으로 QAT를 수행할 수 있다. (**simulated quantization** = **fake quantization**)
 
-> [UNDERSTANDING STRAIGHT-THROUGH ESTIMATOR IN TRAINING ACTIVATION QUANTIZED NEURAL NETS 논문(2019)](https://arxiv.org/abs/1903.05662)
-
-하지만 양자화된 값은 discrete하므로, 거의 대부분의 경우에서 미분 값은 0이 된다.
-
-$$ { {\partial Q(W)} \over {\partial W} } = 0 $$
-
-따라서 경사 하강법을 통한 기울기 계산 또한 불가능하다.
-
-$$ g_{W} = { {\partial L} \over {\partial W} } = { {\partial L} \over {\partial Q(W)} } \cdot { {\partial Q(W)} \over {\partial W} } = 0 $$
-
-이러한 문제를 해결하기 위해 등장한 방법이 **Straight-Through Estimator**(STE)이다.
-
-- ${ {\partial Q(W)}/{\partial W} }$ derivative를 무시하고, identity function처럼 고려한다. 
-
-- 따라서 quantized weight만으로 바로 gradient update를 수행한다.
-
-$$ g_{W} = { {\partial L} \over {\partial W} } = { {\partial L} \over {\partial Q(W)} } $$
-
----
-
-### 6.6.3 INT8 Linear Quantization-Aware Training
-
-> [Quantizing deep convolutional networks for efficient inference: A whitepaper 논문(2017)](https://arxiv.org/abs/1806.08342)
-
-작은 모델에서는 INT8 linear QAT 방법이, PTQ보다 훨씬 더 좋은 정확도를 갖는 것을 알 수 있다.
-
-![QAT mobilenet](images/QAT_mobilenet.png)
-
----
-
-## 6.7 Binary Quantization
-
-**Binary Quantization**은 더 나아가 1 bit만을 사용하는 양자화 방식이다. 
-
-- storage: binary weights
-
-- computation: bit operation
-
-real number weight 연산과, binary quantized weight 연산을 비교해 보자.
-
-| baseline | Real Number Weights | Binary Quantized Weights |
-| :---: | :---: | :---: |
-| ![binary quantization ex 1](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary02/images/binary_ex_1.png) | ![binary quantization ex 2](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary02/images/binary_ex_2.png) | ![binary quantization ex 3](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary02/images/binary_ex_3.png) |
-| $y_i = \sum_{j}{W_{ij} \cdot x_{j} }$ | $8 \times 5 + (-3) \times 2 + 5 \times 0 + (-1) \times 1$ | $5 - 2 + 0 - 1$ |
-| operation | + x | + - |
-| memory | 1x | ~32x less |
-| computation | 1x | ~2x less |
-
-**Binarization**은 크게 deterministic binarization, stochastic binarization 방법으로 나뉜다.
-
-- **Deterministic Binarization**
-
-    정해둔 threshold 이상인 값은 1, 미만인 값은 -1로 양자화한다.(sign function)
-
-```math
-q = sign(r) = \begin{cases} +1, & r \ge 0 \\ -1, & r < 0 \end{cases}
-```
-
-- **Stochastic Binarization**
-
-    global statistics 혹은 input data를 바탕으로, 양자화 시 -1, +1 probability를 결정한다.
-
----
-
-### 6.7.1 Binarize the weights
-
-> [BinaryConnect: Training Deep Neural Networks with binary weights during propagations 논문(2015)](https://arxiv.org/abs/1511.00363)
-
-대표적으로 BinaryConnect 논문은 다음과 같이 양자화한다.
- 
-- **hard sigmoid**를 이용해서 확률을 이진화한다.( $\sigma (r)$ ) 
-
-  ![hard sigmoid](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary02/images/hard_sigmoid.png)
-
-```math
-q = \begin{cases} +1, & with \, probability \, p = \sigma(r) \\ -1, & with \, probability \, 1 - p \end{cases}
-```
-
-$$ \sigma (r) = \min (\max ({ {r+1} \over {2} }), 1) $$
-
-- (-) 하지만 정확도 손실이 크다. (ImageNet 대상 AlexNet Top-1 accuracy: -21.2%p)
-
-- (-) 하드웨어에서 probability 계산을 위한 함수를 지원하지 않을 수 있다.
-
-> soft sigmoid 대신 **hard sigmoid**를 사용하는 이유는, 계산 비용 이득과 실험 결과가 우수했기 때문이다.
-
----
-
-### 6.7.2 Binarize the weights with scaling factor
-
-> [XNOR-Net: ImageNet Classification Using Binary Convolutional Neural Networks 논문(2016)](https://arxiv.org/abs/1603.05279)
-
-XNOR-Net 논문에서는 weight binarization에 따른 정확도를 회복하기 위해, binarized weight tensor(`fp32`)에 FP32 scaling factor를 추가한다.
-
-$$ W \approx \alpha W^{\mathbb{B} } $$
-
-| weights<br/>(32bit float) | BinaryConnect | XNOR-Net |
-| :---: | :---: | :---: |
-| ![fp32 weight ex](images/binarize_ex_1.png) | ![binary weight ex](images/binarize_ex_2.png) | ![XNOR-Net weight ex](images/binarize_ex_3.png) |
-
-이러한 scaling factor $\alpha$ 는, 양자화 전 가중치 행렬 원소(FP32)의 절대값 평균을 사용한다.
-
-$$ \alpha = {1 \over n}||W||_1 $$
-
----
-
-### 6.7.3 Binarize the weights and activations
-
-혹은 weight과 activation에 모두 binary quantization을 적용할 수 있다. 이 경우 모든 연산을 XNOR 연산으로 대체할 수 있다. 가령 다음과 같은 연산을 생각해 보자.
-
-$$ y_i = \sum_{j}{W_{ij} \cdot x_{j} } $$
-
-- 연산의 가능한 경우의 수는 다음과 같다.
-
-    | W | X | Y=WX |
-    | :---: | :---: | :---: |
-    | 1 | 1 | 1 |
-    | 1 | -1 | -1 |
-    | -1 | -1 | 1 |
-    | -1 | 1 | -1 |
-
-- -1 대신 0으로 바꾸면, XNOR 진리표와 완전히 일치한다.
-
-    | $b_w$ | $b_x$ | XNOR( $b_w, b_x$ ) |
-    | :---: | :---: | :---: |
-    | 1 | 1 | 1 |
-    | 1 | 0 | 0 |
-    | 0 | 0 | 1 |
-    | 0 | 1 | 0 |
-
-앞선 예시와 비교 시, 메모리는 32배 이상, 연산은 58배 이상 줄어든다.
-
-| input | weight | operations | memory | computation |
-| :---: | :---: | :---: | :---: | :---: |
-| $\mathbb{R}$ | $\mathbb{R}$ | + x | 1x | 1x |
-| $\mathbb{R}$ | $\mathbb{B}$ | + - | ~32x less | ~2x less |
-| $\mathbb{B}$ | $\mathbb{B}$ | xnor, popcount | ~32x less | ~58x less |
-
-### <span style='background-color: #393E46; color: #F7F7F7'>&nbsp;&nbsp;&nbsp;📝 예제 1: Binary Weight Quantization &nbsp;&nbsp;&nbsp;</span>
-
-다음 행렬 연산을 xnor 연산으로 계산하라.
-
-![binary quantization ex 4](images/binary_ex_4.png)
-
-### <span style='background-color: #C2B2B2; color: #F7F7F7'>&nbsp;&nbsp;&nbsp;🔍 풀이&nbsp;&nbsp;&nbsp;</span>
-
-$$ = 1 \times 1 + (-1) \times 1 + 1 \times (-1) + (-1) \times 1 = -2 $$
-
-$$ = 1 \, \mathrm{xnor} \, 1 + 0 \, \mathrm{xnor} \, 1 + 1  \, \mathrm{xnor} \, 0 + 0 \, \mathrm{xnor} \, 1 = 1 $$
-
-하지만 단순히 -1을 0으로 치환해서는 다른 결과가 나오게 된다. 따라서 다음과 같은 보정을 거쳐야 한다.
-
-- 1: 본래 -1, 1의 차이인 2를, 1의 개수만큼 더해준다.
-
-- 0: -1을 치환한 값이므로, 0의 개수만큼 -1을 더해준다.
-
-$$ -4 + 2 \times (1 + 0 + 0 + 0) = -2 $$
-
-위 식을 다음과 같이 일반화할 수 있다.
-
-$$ y_i = -n + 2 \cdot \sum_{j} W_{ij} \, \mathrm{xnor} \, x_j $$
-
-이는 원소 중 1의 개수가 얼마나 있는지를 파악하는, **popcount** 연산으로 대신할 수 있다.
-
-$$ y_i = -n + \mathrm{popcount}(W_i \, \mathrm{xnor} \, x) \ll 1$$
-
----
-
-### 6.7.3 Accuracy Degradation of Binarization
-
-다음은 다양한 binary quantization에 따른 정확도 변화를 정리한 도표이다.
-
-- BWN: scaling factor를 사용하는 **Binary Weight Network**
-
-- BNN: scale factors를 사용하지 않는 **Binarized Neural Network** 
-
-![binary accuracy degradation](images/binary_network_acc.png)
-
----
-
-## 6.8 Ternary Quantization
-
-> [Ternary Weight Networks 논문(2016)](https://arxiv.org/abs/1605.04711)
-
-1bit만을 사용하는 binary quantization보다 정확도를 보존하기 위해, 2bit(-1, 0, 1)를 사용한 quantization **Ternary Weight Networks**(TWN)가 등장했다.
-
-```math
-q = \begin{cases} r_t, & r > \triangle \\ 0, & |r| \le \triangle \\ -r_t, & r < - \triangle \end{cases}
-```
-
-- $\triangle = 0.7 \times \mathbb{E}(|r|)$
-
-- $r_t = \mathbb{E_{|r| > \triangle} }(r)$
-
-앞선 예시에 ternary quantization을 적용해 보자.
-
-- threshold $\triangle$
-
-$$\triangle = 0.7 \times { {1}\over{16} }||W||_1 = 0.73$$
-
-- scaling factor $r_t$
-
-  non-zero 값을 바탕으로 l1 norm을 계산한다.
-
-$$ { {1} \over {11} }||W_{W^T \neq 0} ||_1 = 1.5 $$
-
-| weights $W$ <br/>(32bit float) | ternary weights $W^T$ <br/>(2bit) |
+| Forward, Backward | STE |
 | :---: | :---: |
-| ![fp32 weight ex](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary02/images/binarize_ex_1.png) | ![ternary weight ex](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec06/summary02/images/ternary_ex_2.png) |
+| ![linear quantization forward, backward](images/linear_forward_backward.png) | ![STE backpropagate](images/STE_backpropagate.png) |
 
----
+- 이때, 후술할 트릭을 위해, 양자화 전 full precision copy를 유지한다.
 
-### 6.8.1 Trained Ternary Quantization(TTQ)
+하지만, 양자화된 값은 discrete하므로 대부분 0에 해당되는 미분 값을 갖게 된다. 이를 해결하기 위한 트릭으로 **Straight-Through Estimator**(STE)를 도입하여 gradient를 계산한다.
 
-> [Trained Ternary Quantization 논문(2016)](https://arxiv.org/abs/1612.01064)
+- before
 
-Trained Ternary Quantization(TTQ) 논문에서는, 기존의 -1, 0, 1 대신 훈련 가능한 $w_{p}$ , $w_{n}$ 패러미터를 도입한 ternary quantization을 적용한다.
+  대부분의 경우, ${{\partial Q(W)}/{\partial W}} = 0$ 이므로 update가 불가능하다.
 
-![TTQ](images/TTQ.png)
+$$ g_{W} = {{\partial L} \over {\partial W}} = {{\partial L} \over {\partial Q(W)}} \cdot {{\partial Q(W)} \over {\partial W}} = 0 $$
 
-1. full precision 가중치를 [-1, 1] 사이로 normalize한다.
+- after(STE)
 
-2. threshold에 따라 -1, 0, 1로 ternary quantization을 수행한다.
+  ${{\partial Q(W)}/{\partial W}}$ 를 identity function처럼 취급한다.
 
-3. scale parameter $w_n$ , $w_p$ 를 훈련한다.
+$$ g_{W} = {{\partial L} \over {\partial W}} = {{\partial L} \over {\partial Q(W)}} \cdot {{\partial Q(W)} \over {\partial W}} = {{\partial L} \over {\partial Q(W)}} $$
 
-```math
-q = \begin{cases} w_p, & r > \triangle \\ 0, & |r| \le \triangle \\ -w_p, & r < - \triangle \end{cases}
-```
+다음은 STE에 기반한 QAT의 forward, backward 수행을 시각화한 그림이다.
 
-다음은 ImageNet 대상 ResNet-18 모델에서, full precision, BWN, TWN 각각의 Top-1 accuracy를 비교한 도표다.
+![QAT with STE](images/qat_ste.png)
 
-| ImageNet Top-1</br>Accuracy | Full Precision | BWN(1 bit) | TWN(2 bit) | TTQ |
-| :---: | :---: | :---: | :---: | :---: |
-| ResNet-18 | 69.6 | 60.8 | 65.3 | 66.7 |
+> coarse gradient approximation임에도 불구하고, binary quantization 수준의 low bit-width를 제외하면 대체로 잘 작동한다.
 
 ---
