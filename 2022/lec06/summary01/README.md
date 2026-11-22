@@ -184,6 +184,8 @@ scaling factor의 저장 크기를 줄이기 위해 $S_q$ 는 `UINT4`를 사용�
 
 ![MX family](images/mx_family.png)
 
+> 후술할 단락에서의 `MX`는 Microscaling Data Formats for Deep Learning 논문 버전이므로 주의
+
 ---
 
 ### 6.2.3 NVFP4: Adaptive Block Scaling with 4/6
@@ -214,14 +216,7 @@ Four Over Six 논문에서는 주로 값의 간격이 넓은 `4`~`6`에서 심�
 
 > 최댓값을 4, 6으로 각각 양자화해본 뒤, 양자화 오차 기준으로 $E^{(4)} < E^{(6)}$ 인 경우는 최댓값을 4로 양자화한다.
 
-다음은 대표적인 FP4 블록 포맷을 비교한 표다. effective bit width는 `NXFP4`보다 불리한 대신, 양자화 오차는 `MXFP4`보다 작다.
-
-| | `MXFP4` | `NVFP4` |
-| :---: | :---: | :---: |
-| block size | 32 | 16 |
-| block scale | `E8M0` (2의 거듭제곱) | `E4M3` |
-| tensor scale | 없음(OCP 규격화에서 사라짐) | `FP32` |
-| effective bit width | 4.25 bits | 4.5 bits |
+> effective bit width: 4.5 bits
 
 ---
 

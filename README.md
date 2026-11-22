@@ -81,29 +81,31 @@ Lecture notes for courses [MIT 6.S965, Fall 2022 | MIT 6.5940, Fall 2023â€¢2024â
 
   > Vector Quantization(Deep compression: iterative pruning, K-means based quantization, Huffman encoding), Product Quantization
 
-- [Post Training Quantization](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec06/summary01)
+- [Quantization Granularity, Hierarchical Quantization](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec06/summary01)
 
-  > Weight Quantization: Per-Tensor Activation Per-Channel Activation, Group Quantization(Per-Vector, MX), Weight Equalization, Adaptive Rounding
+  > Quantization Granularity(Tensor, Channel, Vector), Cross-Layer Equalization
 
-  > Activation Quantization: During training(EMA), Calibration(Min-Max, KL-divergence, Mean Squared Error)
+  > Hierarchical Group Quantization: VS-Quant, Shared Micro-exponents, NVFP4
 
-  > Bias Correction, Zero-Shot Quantization(ZeroQ)
+- [Calibration, Quantization-Aware Training](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec06/summary02)
 
-- [Quantization-Aware Training, Low bit-width quantization](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec06/summary02)
+  > Calibration(MinMax, KL Divergence, MSE), Rounding(AdaRound, GPTQ)
 
-  > Fake quantization, Straight-Through Estimator
+  > Quantization-Aware Training(Fake quantization, Straight-Through Estimator)
 
-  > Binary Quantization(Deterministic, Stochastic, XNOR-Net), Ternary Quantization
+- [Low bit-width Quantization, Mixed-precision Quantization](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec06/summary03)
+
+  > Binary Quantization, Ternary Quantization
+
+  > Hardware-aware Mixed-precision Quantization(HAQ)
 
   ---
 
 - [Neural Architecture Search: basic concepts & manually-designed neural networks](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec07/summary01)
 
-  > input stem, stage, head
-  
-  > AlexNet, VGGNet, SqueezeNet(fire module), ResNet(bottleneck block, residual connection), ResNeXt(grouped convolution)
-  
-  > MobileNet(depthwise-separable convolution, width/resolution multiplier), MobileNetV2(inverted bottleneck block), ShuffleNet(channel shuffle), SENet(squeeze-and-excitation block), MobileNetV3(h-swish)
+  > AlexNet, VGGNet, SqueezeNet(fire module), ResNet(bottleneck, residual connection), ResNeXt(grouped convolution)
+
+  > MobileNet(depthwise-separable, width/resolution multiplier), MobileNetV2(inverted bottleneck), ShuffleNet(channel shuffle), SENet(squeeze-and-excitation), MobileNetV3(h-swish)
 
 - [Neural Architecture Search: Search Space](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec07/summary02)
 
