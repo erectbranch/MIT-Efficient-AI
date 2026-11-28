@@ -188,7 +188,7 @@ $$ Importance = \sqrt{\sum_{i \in S}{ {|w_{i}|}^{2} } } $$
 
 ---
 
-### 3.5.3 Sensitivity and Saliency
+### 3.5.3 Gradient-based: Connection Sensitivity
 
 > [SNIP: Single-shot Network Pruning based on Connection Sensitivity 논문(2018)](https://arxiv.org/abs/1810.02340)
 
@@ -212,7 +212,7 @@ $$ s_j(w; \mathcal{D}) = { {|g_{j}(\mathrm{w};\mathcal{D})|} \over { { {\sum}^m_
 
 ---
 
-### 3.5.4 Loss Change: First-Order Taylor Expansion
+### 3.5.4 Gradiend-based: First-Order Taylor Expansion
 
 > [Gate Decorator: Global filter pruning method for accelerating deep convolutional neural networks 논문(2019)](https://arxiv.org/abs/1909.08174)
 
@@ -244,7 +244,7 @@ $$ \triangle \mathcal{L_{\Omega}} (\phi) = | \mathcal{L_{\Omega}} (\phi) - \math
 
 ---
 
-### 3.5.5 Loss Change: Second-Order Taylor Expansion
+### 3.5.5 Hessian-based: Second-Order Taylor Expansion
 
 > [Optimal Brain Damage 논문(1989)](https://proceedings.neurips.cc/paper/1989/hash/6c9882bbac1c7093bd25041881277658-Abstract.html)
 
@@ -262,9 +262,9 @@ $$ \mathcal{L} (w + \triangle w) - \mathcal{L}(w) = {\nabla}_w \mathcal{L} \tria
 
 ---
 
-## 3.6 Data-Aware Pruning Criterion
+## 3.6 Activation-based Pruning Criterion
 
-가중치와 손실 변화만을 관찰하는 pruning 방법에서 벗어나, 입출력을 활용하는 **data-aware pruning** 방법이 제안되었다.
+가중치와 손실 변화만을 관찰하는 pruning 방법에서 벗어나, 입출력을 활용하는 pruning 방법이 제안되었다.
 
 ---
 

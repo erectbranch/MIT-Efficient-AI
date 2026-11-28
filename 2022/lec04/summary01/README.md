@@ -238,92 +238,69 @@ winning ticket을 찾는 가장 대표적인 방법으로, **Iterative Magnitude
 
 보다 훈련 비용을 낮추기 위해, 훈련 전에 먼저 winning ticket을 찾는 **Pruning at Initialization**(PaI, a.k.a. Foresight Pruning) 방법이 제안되었다.
 
-| | |
+| Method | Description |
 | --- | --- |
 | Pruning after Training(PaT) | ![Traditional](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec04/summary01/images/SNIP_vs_traditional_1.png) |
 | Pruning at Initialization(PaI) | ![PaI](https://github.com/erectbranch/MIT-Efficient-AI/blob/master/2022/lec04/summary01/images/SNIP_vs_traditional_2.png) |
 
-> 대체로 PaI는 PaT에 비해 성능이 떨어지기 때문에, 주로 효율적인 훈련(예: 훈련 속도)이 필요한 상황에서 활용된다.
+---
+
+### 4.4.1 SynFlow: Preserving Gradient Flow
+
+> [Picking Winning Tickets Before Training by Preserving Gradient Flow 논문(2020)](https://arxiv.org/abs/2002.07376)
+
+SynFlow는 기존 PaI 연구(SNIP, GraSP)에서 특정 레이어의 가중치가 조기에 모두 제거되는 **layer-collapse** 문제에 주목한다. 
+
+> **Note**: **Layer Collapse**
+>
+> 한 레이어의 연결이 모두 제거되면, 해당 레이어에서 기울기 역전파가 차단되므로 학습이 불가능하다. (PaI 중 갑작스러운 정확도 저하 발생)
+>
+> ![layer collapse acc drop](images/layer_collapse_acc_drop.png)
+>
+> 이는 주로 파라미터 수가 제거 기준일 때, 파라미터 수가 많은 레이어가 (적은 레이어에 비해) 과도한 패널티로 제거되며 발생한다.
+
+SynFlow는 손실 함수에서, $\mathbf{1}$ 벡터를 대입하여 얻는 **path-norm**을 연결 강도로 활용한다.
+
+$$R_{SF} = \mathbf{1} ^T \prod _{l=1}^L |\theta^{[l]}| \mathbf{1}$$
+
+> 입력에서 출력까지 이어지는 각 경로에서 가중치 절댓값을 곱하고, 해당 곱을 합산하면 **path-norm**이 된다.
+
+이어서 개별 가중치 단위로 **Synaptic Saliency** 점수(gradient-based)를 계산하고, 특정 threshold 미만이면 제거한다. (path-norm 손실 기울기와 파라미터의 Hadamard 곱)
+
+$$S \leftarrow \frac{\partial R}{\partial \theta_\mu} \odot \theta_\mu$$
 
 ---
 
-### 4.4.1 SNIP: Connection Sensitivity
+### 4.4.2 Limitation
 
-> [SNIP: Single-shot Network Pruning based on Connection Sensitivity 논문(2018)](https://arxiv.org/abs/1810.02340)
+> [Pruning Neural Networks at Initialization: Why are We Missing the Mark? 논문(2020)](https://arxiv.org/abs/2009.08576): Lottery Ticket Hypothesis 논문 저자
 
-최초로 PaI를 구현한 SNIP 논문은 가중치 연결을 on/off하며, loss에 얼마나 변화를 미치는지 관찰하고, 이를 기반으로 **connection sensitivity**를 계산한다.
+위 논문에서는 PaT와 비교 및 여러 Ablation 실험을 통해, PaI가 가진 한계를 지적한다. 
 
-- connection mask ( $c_j \in \lbrace 0, 1 \rbrace$ )를 도입하여 연결을 제어한다. 
+**(1)** PaI는 동일 희소도 기준에서, PaT보다 정확도가 낮다.
 
-  > $c_j = 1$ (active), $c_j = 0$ (pruned)
-  
-- 예를 들어, connection $j \in \lbrace 1 \cdots m \rbrace$ 의 loss 변화는, 다음과 같이 계산할 수 있다.
+**(2)** <U>개별 가중치의 유의미한 연결을 찾는 것이 아닌, 레이어별 pruning ratio 탐색에 불과</U>하다.
 
-  >  $e_j$ : $j$ 번째 연결을 제외하고 모두 $0$ 값을 갖는 벡터
+> **Note**: SNIP, GraSP, SynFlow 모두 가중치 단위의 중요도 점수를 제안하였다. (**어떤 가중치에서 입출력 연결이 중요한가**) 
+>
+> 즉, PaI 논리에서 남은 개별 가중치는, 제거된 가중치에 비해 중요한 연결이다. 
 
-$$ \triangle L_j (w; \mathcal{D}) = L(1 \odot w; \mathcal{D}) - L((1 - e_j) \odot w; \mathcal{D}) $$
+다음은 세 가지 PaI 방법을 비교하여 정리한 도표이다. 특히 세 논문 모두 기존의 주요 pruning 기법과의 비교나 Ablation이 부족함을 지적한다.
 
-> 이때, Variance Scaling을 통해 가중치를 초기화하며, 입력으로는 훈련 데이터셋에서 샘플링한 하나의 minibatch를 활용한다.
+![SNIP, GraSP, SynFlow](images/snip_vs_grasp_vs_synflow.png)
 
-다음은 SNIP에서 정의한 수식이다.
+> LTR: Lottery Ticket Rewinding
 
-<table>
-<tr>
-<td> Loss Function </td> <td> Connection Sensitivity </td>
-</tr>
-<tr>
-<td> 
+| Ablation | Description | 
+| --- | --- |
+| **Reinit** | pruning mask는 유지하고 가중치만 새롭게 초기화 |
+| **Shuffle** | 레이어별로 (pruning ratio는 유지한 채) mask를 무작위로 섞는다 |
+| **Invert** | 반대로 점수가 낮은 가중치를 남긴다 |
 
-$\min_{c,w} L(c \odot w; \mathcal{D}) = \min_{c,w} { {1} \over {n} } \sum\limits_{i=1}^n l(c \odot w ; (x_i, y_i))$
+특히 **layerwise random shuffling**(레이어의 pruning ratio만 유지)을 적용한 실험에서, 이전과 동일하거나 오히려 향상된 정확도를 획득하였다.
 
-</td>
-<td> 
+즉, 개별 가중치 단위로 보존/제거하는 결정이 실제 성능에는 어떠한 영향도 미치지 못했다.
 
-$s_j = { {|g_{j}(w;\mathcal{D})|} \over { {\sum}^m_{k=1} |g_k(w;\mathcal{D})|} }$
-
-</td>
-</tr>
-<tr>
-<td> 
-
-- $\mathcal{D}$ : training dataset
-
-- $\odot$ : Hadamard product
-
-
-</td>
-<td> 
-
-- $j \in \lbrace 1 \cdots m \rbrace$
-
-- $e_j$ : $j$ 번째를 제외하고, 모두 0의 값을 갖는 vector
-
-</td>
-</tr>
-</table>
-
-이후 모든 connection sensitivity 계산이 끝나면, top- $\kappa$ 개 연결만을 남기고 일반적인 모델 학습 과정을 진행한다.
-
----
-
-### 4.4.2 GraSP: Gradient Signal Preservation
-
-> [PICKING WINNING TICKETS BEFORE TRAINING BY PRESERVING GRADIENT FLOW 논문(2020)](https://arxiv.org/abs/2002.07376)
-
-하지만 SNIP은 하나의 가중치 연결만 주목하면서, 가중치 사이의 복잡한 interaction은 포착하지 못한다. 또한, 중요한 연결을 제거하면서 모델에서 정보의 흐름이 차단될 수 있다.
-
-> SNIP에서는 높은 pruning ratio으로 설정 시, 특정한 레이어의 가중치를 모두 제거하는 문제가 발생한다.
-
-이러한 SNIP의 단점을 해결하는 방안으로, GraSP 논문은 **gradient flow**의 관찰을 제안한다.
-
-- (전제) 모델의 최종 성능은 **trainability**와 큰 연관이 있다.
-
-  $\rightarrow$  pruning 이후의 gradient flow를 관찰하여, 모델의 trainability를 파악할 수 있다.
-
-다시 말해 pruning 이후의 기울기를 관찰하고, 이때 기울기의 크기(norm)이 크게 감소하면, 해당 연결이 중요한 연결이라고 판단할 수 있다.
-
-> 실제로 Tiny-ImageNet 대상으로 학습한 VGG19, ResNet32 실험에서, SNIP에 비해 높은 pruning ratio 설정에서 더 높은 정확도를 획득했다.
-> 
-> ![GraSP Result](images/GraSP_result.png)
+> **Note**: 이외에도 Reinitialization 후에도 정확도 변화가 없었고(winning ticket과 대조적), inversion은 SynFlow에서만 정확도 손실이 발생했다.
 
 ---
