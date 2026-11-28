@@ -29,33 +29,29 @@ Lecture notes for courses [MIT 6.S965, Fall 2022 | MIT 6.5940, Fall 2023â€¢2024â
 
 - [Basic Terminologies, Shape of Tensors](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec02/summary01)
 
-  > Synapse(weight), Neuron(activation), Cell body
+  > Terminologies, Shape of Tensors(FFN, Convolution, Pooling, Normalization)
 
-  > Fully-Connected layer, Convolution layer(padding, stride, receptive field, grouped convolution), Pooling layer
+  > Transformer, Popular CNN Architectures(AlexNet, VGG16, ResNet50, MobileNetV2)
 
 - [Efficiency Metrics](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec02/summary02)
 
-  > Metrics(latency, storage, energy)
+  > Metrics: Latency, Energy, Storage
 
-  > Memory-Related(\#parameters, model size, \#activations), Computation(MACs, FLOP)
+  > Memory-related(\#parameters, model size, peak/total activations), Computation-related(MACs, FLOPs)
 
 ### ðŸ“™ Efficient Inference
 
 - [Pruning Granularity, Pruning Criterion](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec03)
 
-  > Unstructured/Structured pruning(Fine-grained/Pattern-based/Vector-level/Kernel-level/Channel-level)
-  
-  > Pruning Criterion: Magnitude(L1-norm, L2-norm), Sensitivity and Saliency(SNIP), Loss Change(First-Order, Second-Order Taylor Expansion)
-  
-  > Data-Aware Pruning Criterion: Average Percentage of Zero(APoZ), Reconstruction Error, Entropy
+  > Iterative Pruning, Pruning Granularity(Unstructured/Structured)
+
+  > Pruning Criterion: Magnitude(L1, L2), Loss Change(Connection Sensitivity, Taylor Expansion), Information(APoZ, Entropy)
 
 - [Automatic Pruning, Lottery Ticket Hypothesis](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec04/summary01)
 
-  > Finding Pruning Ratio: Reinforcement Learning based, Rule based, Regularization based, Meta-Learning based 
+  > Automatic Pruning: Reinforcement Learning, Rule-based, Regularization, Meta-Learning
 
-  > Lottery Ticket Hypothesis(Winning Ticket, Iterative Magnitude Pruning, Scaling Limitation)
-
-  > Pruning at Initialization(Connection Sensitivity, Gradient Flow)
+  > Lottery Ticket Hypothesis(Winning Ticket, Iterative Magnitude Pruning, Scaling Limitation), Pruning at Initialization
 
 - [System & Hardware Support for Fine-grained Sparsity](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec04/summary02)
 
@@ -71,11 +67,11 @@ Lecture notes for courses [MIT 6.S965, Fall 2022 | MIT 6.5940, Fall 2023â€¢2024â
 
 - [Basic Concepts of Quantization](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec05/summary01)
 
-  > Numeric Data Types: Integer, Fixed-Point, Floating-Point(IEEE FP32/FP16, BF16, NVIDIA FP8), INT4 and FP4
+  > Numeric Data Types: Integer, Fixed-Point, Floating-Point(IEEE FP32/FP16, BF16, FP8, FP4)
 
-  > Uniform vs. Non-uniform quantization, Symmetric vs. Asymmetric quantization
+  > Uniform vs. Non-uniform, Symmetric vs. Asymmetric, Linear Quantization
 
-  > Linear Quantization: Integer-Arithmetic-Only Quantization, Sources of Quantization Error(clipping, rounding, scaling factor, zero point)
+  > Quantization Error: clipping, rounding
 
 - [Vector Quantization](https://github.com/erectbranch/MIT-Efficient-AI/tree/master/2022/lec05/summary02)
 
