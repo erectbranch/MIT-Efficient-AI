@@ -130,61 +130,92 @@ $$ s.t. {||W_{p}||}_{0} \le N $$
 
 ## 3.5 Pruning Criterion
 
-pruning할 가중치에 대한 중요도 기준도 다양하게 연구되어 왔다.
+pruning할 가중치를 선택하기 위한 중요도 설계도 다양하게 연구되어 왔다.
 
 ---
 
-### 3.5.1 Magnitude-based Pruning: L1-norm
+### 3.5.1 Magnitude-based Pruning
 
-> [Learning both Weights and Connections for Efficient Neural Networks 논문(2015)](https://arxiv.org/abs/1506.02626)
+> [Learning Both Weights and Connections for Efficient Neural Networks 논문(2015)](https://arxiv.org/abs/1506.02626)
 
-heuristic에 기반해 파라미터의 절댓값 크기(**L1-norm**)를 importance로 사용할 수 있다.
+> [Learning Structured Sparsity in Deep Neural Networks 논문(2016)](https://arxiv.org/abs/1608.03665)
 
-$$ Importance = \sum_{i \in S}|w_i| $$
-
-다음은 예시 행렬에서 중요도 50%를 충족하는 파라미터만 남긴 결과다.
+휴리스틱 기반의 접근법으로, 파라미터의 **magnitude**를 중요도로 활용한다. 다음 행렬을 바탕으로 여러 norm을 적용한 예제를 살펴보자.
 
 ```math
 \begin{bmatrix} 3 & -2 \\ 1 & -5 \end{bmatrix}
 ```
 
-- Element-wise 
+- **L1-norm**
 
-```math
-\begin{bmatrix} \|3\| & \|-2\| \\ \|1\| & \|-5\| \end{bmatrix} \rightarrow \begin{bmatrix} 3 & 0 \\ 0 & -5 \end{bmatrix}
-```
+| Granularity | Example |
+| :---: | :---: |
+| **Element-wise** | ![magnitude-based example 1](images/magnitude-based_1.png) |
+| **Row-wise** | ![magnitude-based example 2](images/magnitude-based_2.png) |
 
-- Row-wise
+> **row-wise**: row 집합 $S$ 단위로 중요도 계산
 
-```math
-\begin{bmatrix} \|3\| + \|-2\| \\ \|1\| + \|-5\| \end{bmatrix} \rightarrow \begin{bmatrix} 0 & 0 \\ 1 & -5 \end{bmatrix}
-```
+- **L2-norm**
+
+| Granularity | Example |
+| :---: | :---: |
+| **Row-wise** | ![magnitude-based example 3](images/magnitude-based_3.png) |
+
+> **Note**: **Lp-norm** **criterion**
+>
+> $$ \|\mathbf{W} ^{(S)} \| _p = \left( \sum_{i \in S} \| w_i \| ^p \right) ^{1/p} $$
 
 ---
 
-### 3.5.2 Magnitude-based Pruning: L2-norm
+### 3.5.2 Gradient-based: First-Order Taylor Expansion
 
-혹은 L2-norm이나, $L_p$ norm을 사용할 수도 있다.
+> [Gate Decorator: Global filter pruning method for accelerating deep convolutional neural networks 논문(2019)](https://arxiv.org/abs/1909.08174)
 
-$$ Importance = \sqrt{\sum_{i \in S}{ {|w_{i}|}^{2} } } $$
+> **Note**: **Gradient-based pruning**
+>
+> magnitude-based pruning은 (대체로 잘 동작하지만) 다음 레이어나 최종 출력에 미치는 영향을 중요도에서 직접 고려하지 못한다.
+>
+> 대신 가중치를 제거하거나 작은 변화( **perturbation** $\triangle w$ )를 추가했을 때 손실 변화를 중요도로 활용할 수 있다.
+>
+> $$ \triangle \mathcal{L} = \mathcal{L} (w + \triangle w) - \mathcal{L}(w) = {\nabla}_w \mathcal{L} \triangle w $$
 
-다음은 예시 행렬을 대상으로 적용한 결과다.
+Gate Decorator 논문은 **Gate Batch Normalization**(GBN)을 활용한 channel pruning을 제안하였다.
 
-```math
-\begin{bmatrix} 3 & -2 \\ 1 & -5 \end{bmatrix}
-```
+![GBN filter pruning](images/GBN_channel_pruning.png)
 
-- Element-wise
+<table>
+<tr>
+<td style="font-weight: bold;"> Batch Normalization </td> <td style="font-weight: bold;"> Gate Batch Normalization </td>
+</tr>
+<tr>
+<td> 
 
-```math
-\begin{bmatrix} \sqrt{\|3\|^2} & \sqrt{\|-2\|^2} \\ \sqrt{\|1\|^2} & \sqrt{\|-5\|^2} \end{bmatrix} \rightarrow \begin{bmatrix} 3 & 0 \\ 0 & -5 \end{bmatrix}
-```
+$$\hat{z} = \frac{z_{in} - \mu _B}{\sqrt{\sigma _B^2 + \epsilon}}$$
 
-- Row-wise
+$$z_{out} = \gamma \hat{z} + \beta$$
 
-```math
-\begin{bmatrix} \sqrt{\|3\|^2 + \|-2\|^2} \\ \sqrt{\|1\|^2 + \|-5\|^2} \end{bmatrix} \rightarrow \begin{bmatrix} 0 & 0 \\ 1 & -5 \end{bmatrix}
-```
+</td>
+<td> 
+
+$$z_{out} = \vec{\phi}(\gamma \hat{z} + \beta)$$
+
+</td>
+</tr>
+</table>
+
+> 학습 가능한 scaling factor $\phi$ 를 곱해준다. (L1-norm으로 0으로 유도) 
+>
+> $$\mathcal{L}_{tock} = \mathcal{L} + \lambda \sum_{\phi \in \Phi} |\phi|$$
+
+이후 특정 필터의 gate가 0이 되었을 때 손실 함수의 변화(중요도)를, 테일러 전개로 근사하여 구한다.
+
+$$ \triangle \mathcal{L_{\Omega}} (\phi) = | \mathcal{L_{\Omega}} (\phi) - \mathcal{L_{\Omega}} (0) | $$
+
+$$\Theta(\phi_i) = \sum_{(X, Y) \in \mathcal{D}} \left| \frac{\partial \mathcal{L}}{\partial \phi_i} \phi_i \right|$$
+
+> **Note**: residual에서 채널 차원이 불일치하지 않도록, 그룹 단위로 필터를 제거한다.
+>
+> ![GBN group](images/GBN_group.png)
 
 ---
 
@@ -192,65 +223,37 @@ $$ Importance = \sqrt{\sum_{i \in S}{ {|w_{i}|}^{2} } } $$
 
 > [SNIP: Single-shot Network Pruning based on Connection Sensitivity 논문(2018)](https://arxiv.org/abs/1810.02340)
 
-SNIP에서는 가중치의 크기( $\mathrm{w}$ )와 연결의 유무( $\mathrm{c}$ )로 모델링한 중요도로 **connection sensitivity**를 제안하였다.
+SNIP 논문은 가중치의 크기( $\mathrm{w}$ )와 연결의 유무( $\mathrm{c}$ )로 중요도를 모델링한 **connection sensitivity**를 제안하였다. 연결 상태 $\mathrm{c}$ 를 1(연결 존재), 0(연결 없음)으로 정의하면, 가중치를 $\mathrm{c} \odot \mathrm{w}$ 로 표현할 수 있다. 
 
-- 연결 상태 $\mathrm{c}$ 를 1(연결 존재), 0(연결 없음)으로 정의하면, 가중치를 $\mathrm{c} \odot \mathrm{w}$ 로 표현할 수 있다. 
+다음은 중요도를 $j$ 번째 연결을 제거했을 때 손실 함수의 기울기 변화를 나타내는 수식이다.
 
-- 중요도는 $j$ 번째 연결을 제거했을 때 손실 함수에 미치는 영향으로 생각할 수 있다.
+- $\mathbf{e} _j$ : $j$ 번째 가중치 연결에서만 1이고, 나머지는 0인 단위 벡터
 
 $$\Delta L_j(\mathbf{w}; \mathcal{D}) = L(\mathbf{1} \odot \mathbf{w}; \mathcal{D}) - L((\mathbf{1} - \mathbf{e} _j) \odot \mathbf{w}; \mathcal{D})$$
 
-그러나 모든 파라미터(연결)에 대해서 손실 변화를 계산하는 비용은 너무 비싸다. 따라서, $c_j$ 로 편미분한 근사 손실 함수에서 다음 지표로 중요도를 판별한다. 
+그러나 $c_j$ 가 0과 1의 이산적이므로, 이분을 위해 $c_j \in \{0, 1\}$ 의 연속 변수로 두고 기울기를 구한다.
 
-- $s_j$ : $\mathrm{w} _j$ sensitivity
+$$g_j(\mathbf{w}; \mathcal{D}) = \left. \frac{\partial L(\mathbf{c} \odot \mathbf{w}; \mathcal{D})}{\partial c_j} \right|_{\mathbf{c}=\mathbf{1}} = \lim_{\delta \to 0} \left| \frac{L(\mathbf{c} \odot \mathbf{w}; \mathcal{D}) - L((\mathbf{c} - \delta \mathbf{e} _j) \odot \mathbf{w}; \mathcal{D})}{\delta} \right|_{\mathbf{c}=\mathbf{1}}$$
+
+> $c_j$ 가 $1 \to 1-\delta$로 미세하게 변할 때 손실 기울기 계산으로 근사
+
+다음은 $j$ 번째 가중치의 connection sensitivity $s_j$ 이다.
 
 $$ s_j(w; \mathcal{D}) = { {|g_{j}(\mathrm{w};\mathcal{D})|} \over { { {\sum}^m_{k=1} } |g_k(\mathrm{w};\mathcal{D})|} } $$
 
-> $c_j$ 가 $1 \to 1-\delta$로 미세하게 변할 때 손실의 변화율을 활용한 것이다.
-
-> 1회 backward만으로 모든 파라미터 연결( $m$ = \#weights )의 점수를 획득할 수 있다.
-
 ---
 
-### 3.5.4 Gradiend-based: First-Order Taylor Expansion
-
-> [Gate Decorator: Global filter pruning method for accelerating deep convolutional neural networks 논문(2019)](https://arxiv.org/abs/1909.08174)
-
-1차 테일러 근사 기반의 방법으로, 가중치에 작은 변화(**perturbation**)가 생겼을 때의 손실 변화를 중요도로 활용할 수 있다.
-
-- $\triangle w$ : weight perturbation
-
-$$ \triangle \mathcal{L} = \mathcal{L} (w + \triangle w) - \mathcal{L}(w) = {\nabla}_w \mathcal{L} \triangle w $$
-
-Gate Decorator 논문은 Batch Normalization을 활용해, 최적화 과정에서 채널을 제거하는 **GBN**(Gate Batch Normalization) pruning을 제안하였다.
-
-- 학습 가능한 scaling factor $\phi$
-
-$$ \hat{z} = \phi z $$
-
-- $\phi$ 가 0으로 만들면 해당 채널(필터)가 제거된다. (정규화 함수로 유도)
-
-![GBN filter pruning](images/GBN_channel_pruning.png)
-
-> $z$ : 필터 $k$ 의 feature map
-
-다음 손실 함수를 테일러 전개를 통해 근사하여 계산한다. (계산량을 절약하기 위함)
-
-- 테일러 전개 후 $\phi$ 를 0으로 만들었을 때의 손실 $\mathcal{L}$ 변화를 측정한다.
-
-$$ \triangle \mathcal{L_{\Omega}} (\phi) = | \mathcal{L_{\Omega}} (\phi) - \mathcal{L_{\Omega}} (0) | $$
-
-> 참고로 residual에서 채널 크기가 불일치하지 않도록 그룹 단위로 필터를 제거하였다.
-
----
-
-### 3.5.5 Hessian-based: Second-Order Taylor Expansion
+### 3.5.4 Hessian-based: Second-Order Taylor Expansion
 
 > [Optimal Brain Damage 논문(1989)](https://proceedings.neurips.cc/paper/1989/hash/6c9882bbac1c7093bd25041881277658-Abstract.html)
 
-> [Group fisher pruning for practical network compression 논문(2021)](https://arxiv.org/abs/2108.00708)
+> [Second order derivatives for network pruning: Optimal Brain Surgeon 논문(1992)](https://proceedings.neurips.cc/paper/1992/hash/303ed4c69846ab36c2904d3ba8573050-Abstract.html)
 
-오래 전부터 활용된, 손실 함수의 2차 테일러 근사를 활용하는 방법이다.
+> [Group Fisher Pruning for Practical Network Compression 논문(2021)](https://arxiv.org/abs/2108.00708)
+
+> [SparseGPT: Massive Language Models Can Be Accurately Pruned in One-Shot 논문(2023)](https://arxiv.org/abs/2301.00774)
+
+오래 전(OBD, OBS)부터 활용된, 손실 함수의 2차 테일러 근사를 활용하는 방법이다.
 
 $$ \mathcal{L} (w + \triangle w) - \mathcal{L}(w) = {\nabla}_w \mathcal{L} \triangle w + { {1} \over {2} } {\triangle}w^{T}H \triangle w $$
 
@@ -258,7 +261,7 @@ $$ \mathcal{L} (w + \triangle w) - \mathcal{L}(w) = {\nabla}_w \mathcal{L} \tria
 
 - 신경망이 수렴한다고 가정하면, first-order 항은 0에 가까운 값으로 무시할 수 있다.
 
-단점은 **Hessian matrix**의 계산 비용이 매우 크다는 점이다.
+단점은 **Hessian matrix**의 계산 비용이 매우 크다는 점이다. Group Fisher Pruning 논문은 **fisher information**을 활용한 근사로 계산 비용을 줄였다.
 
 ---
 
@@ -354,6 +357,6 @@ s.t. \quad {||\beta||}_{0} \le N_{c}
 
 $$ H_j = -\sum_{i=1}^{m} p_i \log p_i $$
 
-> APoZ에 비해서, '0에 매우 가깝지만 0이 아닌 값을 주로 갖는 필터'를 제거하는 데 보다 효율적이다.
+> APoZ 대비 '0에 매우 가깝지만 0이 아닌 값을 주로 갖는 필터'를 제거하는 데 효율적이다.
 
 ---
